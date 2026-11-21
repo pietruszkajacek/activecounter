@@ -2,15 +2,19 @@
 
 **Aplikacja webowa do rejestrowania wyników i prezentacji statystyk w rozproszonej sieci sklepów.**
 
-Projekt powstał w Decathlonie i był wykorzystywany w około 50 sklepach w Polsce. To repozytorium zawiera kod wersji demonstracyjnej opartej na Google Apps Script i Google Sheets.
+[Demo aplikacji](https://script.google.com/macros/s/AKfycbyKzWE7rcwE2SLlrGWTZXNSlDLB58pBRlJoNWZHDtW_hOnZOfIcn_gHu2D7VsNpfcmk/exec) · [Kod źródłowy](https://github.com/pietruszkajacek/activecounter)
+
+> Repozytorium zawiera kod wersji demonstracyjnej projektu.
 
 ## Geneza i zastosowanie
 
-Projekt stworzyłem samodzielnie podczas pracy na stanowisku doradcy sportowego w sieci Decathlon. Powstał w odpowiedzi na brak narzędzia pozwalającego pracownikom i menedżerom **na bieżąco sprawdzać, kto i ile kont lojalnościowych założył w danym sklepie**. Dane dostępne w dotychczasowych raportach pojawiały się z opóźnieniem wynoszącym około **24 godziny**. Active Counter-+ umożliwił rejestrowanie wyników przez pracowników i ich bieżący podgląd, bez oczekiwania na kolejny raport. Nie był to bezpośredni odczyt zdarzeń z centralnego systemu lojalnościowego — aktualność informacji zależała od ich wprowadzenia do aplikacji.
+Active Counter-+ stworzyłem samodzielnie poza godzinami pracy, gdy pracowałem jako doradca sportowy w Decathlonie. Powstał w odpowiedzi na brak narzędzia pozwalającego pracownikom i menedżerom **na bieżąco sprawdzać, kto i ile kont lojalnościowych założył w danym sklepie**. Dane dostępne w dotychczasowych raportach pojawiały się z opóźnieniem wynoszącym około **24 godziny**. Active Counter-+ umożliwił rejestrowanie wyników przez pracowników i ich bieżący podgląd, bez oczekiwania na kolejny raport. Nie był to bezpośredni odczyt zdarzeń z centralnego systemu lojalnościowego — aktualność informacji zależała od ich wprowadzenia do aplikacji.
 
 Drugim celem było ograniczenie pracy menedżerów związanej z codziennym zbieraniem wyników i przygotowywaniem zestawień na potrzeby poszczególnych sklepów. Aplikacja automatyzowała gromadzenie i prezentację tych informacji, a w trakcie rozwoju zyskała kolejne funkcjonalności.
 
 Początkowo wyniki były przypisane do **pracownika i sklepu**. Później dodałem również możliwość wskazania **obszaru, w którym założono konto**: **POK (kasy), hala sprzedaży, serwis lub event zewnętrzny**. To informacja o miejscu rejestracji konta, a nie osobny poziom statystyk dla działu. Aplikacja prezentowała statystyki **dzienne, miesięczne i roczne** na poziomie **pracownika w sklepie, sklepu oraz całej sieci w Polsce**.
+
+Aplikacja była używana w około **50 sklepach** sieci w Polsce, a jej użytkowanie zakończyło się, gdy odszedłem z firmy.
 
 ## Dlaczego Google Apps Script i Google Sheets?
 
@@ -34,7 +38,7 @@ W dokumentacji **zdarzenie** oznacza zarejestrowaną przez pracownika informacj�
 - Ograniczanie duplikowania zdarzeń na serwerze przez porównanie użytkownika i czasu zdarzenia.
 - Statystyki oraz rankingi dzienne, miesięczne i roczne dla pracowników i sklepów; wizualizacje z użyciem Recharts.
 - Okresowe odświeżanie zestawień i ograniczenie zbędnych aktualizacji danych w interfejsie przez porównanie skrótów (`xxHash32`).
-- Dwa zastosowania interfejsu: **mobilny dostęp do wszystkich funkcji** (rejestracja zdarzeń, synchronizacja, statystyki indywidualne, sklepowe i krajowe) oraz **kioskowy widok statystyk sklepowych i krajowych** na ekranie Full HD (bez rejestrowania kont i zakładki statystyk indywidualnych).
+- Dwa zastosowania interfejsu: **mobilny dostęp do wszystkich funkcji** (rejestracja zdarzeń, synchronizacja, statystyki indywidualne, sklepowe i krajowe) oraz **kioskowy widok statystyk sklepowych i krajowych** na dużym ekranie (aktywowany od szerokości 1536 px; bez rejestrowania kont i zakładki statystyk indywidualnych).
 - Automatyczne pobieranie bieżących statystyk przez widok kioskowy co 5 minut, bez ingerencji pracownika.
 - Automatyczne tworzenie pliku danych nowego sklepu na podstawie szablonu podczas pierwszej operacji wymagającej tego pliku.
 
@@ -69,7 +73,7 @@ flowchart TD
 
 **Telefon pracownika.** Interfejs mobilny zapewniał dostęp do **całej funkcjonalności aplikacji**: rejestrowania zdarzeń założenia konta, lokalnego przechowywania niewysłanych zdarzeń, ich późniejszej synchronizacji oraz przeglądania statystyk indywidualnych, sklepowych i krajowych.
 
-**Kiosk sklepowy.** Decathlon wykorzystywał w sklepach duże ekrany do prezentowania aplikacji dla pracowników i klientów. Przygotowałem wariant Active Counter-+ przeznaczony do takich ekranów (w szczególności Full HD), pokazujący statystyki danego sklepu i statystyki krajowe, w tym porównanie wyników różnych jednostek. Widok ten nie oferował rejestrowania kont ani zakładki statystyk indywidualnych. **Co 5 minut sam pobierał aktualne statystyki z serwera**; po uruchomieniu nie wymagał od pracownika ręcznego odświeżania.
+**Kiosk sklepowy.** Decathlon wykorzystywał w sklepach duże ekrany do prezentowania aplikacji dla pracowników i klientów. Tryb kioskowy włącza się przy szerokości obszaru wyświetlania od 1536 px (breakpoint `2xl` w Tailwind CSS). Pokazuje statystyki sklepu i całej sieci, w tym porównanie wyników jednostek. Widok ten nie oferuje rejestrowania kont ani zakładki statystyk indywidualnych. **Co 5 minut automatycznie pobiera aktualne statystyki z serwera**.
 
 Warto odróżnić ten mechanizm od serwerowych wyzwalaczy Google Apps Script: **backend co 5 minut przygotowywał agregaty, a frontend kiosku niezależnie co 5 minut je pobierał**. Zdarzenia nie musiały więc natychmiast pojawiać się na kiosku — opóźnienie zależało od synchronizacji, agregacji i chwili następnego odświeżenia.
 
@@ -79,13 +83,11 @@ Warto odróżnić ten mechanizm od serwerowych wyzwalaczy Google Apps Script: **
 
 Rejestrowanie każdego kliknięcia `+` bezpośrednio w Google Sheets okazało się niepraktyczne. Przy większej liczbie pracowników oznaczałoby wiele równoczesnych wywołań Google Apps Script i operacji na arkuszach. Dodatkową trudność stanowiły zwykłe pomyłki użytkowników — błędne kliknięcie wymagałoby skorygowania danych już zapisanych po stronie serwera, bez gwarancji transakcyjnych typowych dla relacyjnych baz danych.
 
-Dlatego rozdzieliłem **rejestrowanie zdarzenia** od **jego synchronizacji**. Kliknięcie `+` dodaje do lokalnego bufora w IndexedDB **zdarzenie założenia konta** z czasem jego rejestracji, a `−` usuwa ostatnie niewysłane zdarzenie. Pracownik może więc skorygować pomyłkę przed synchronizacją, bez modyfikowania arkusza. Synchronizacja przesyła pakiet zarejestrowanych zdarzeń do Google Apps Script; rozwiązanie zmniejsza liczbę żądań zapisu i oddziela szybkość obsługi interfejsu od czasu odpowiedzi usług Google. Nie oznacza to jednak, że po synchronizacji istnieje identyczny mechanizm cofania wpisów.
+Aplikacja **zapisuje zdarzenia lokalnie i synchronizuje je w pakietach**. Kliknięcie `+` dodaje do lokalnego bufora w IndexedDB **zdarzenie założenia konta** z czasem jego rejestracji, a `−` usuwa ostatnie niewysłane zdarzenie. Pracownik może więc skorygować pomyłkę przed synchronizacją, bez modyfikowania arkusza. Synchronizacja przesyła pakiet zarejestrowanych zdarzeń do Google Apps Script; rozwiązanie zmniejsza liczbę żądań zapisu i oddziela szybkość obsługi interfejsu od czasu odpowiedzi usług Google. Nie oznacza to jednak, że po synchronizacji istnieje identyczny mechanizm cofania wpisów.
 
-W trakcie wysyłki aplikacja ustawia znacznik `needToVerifyData`. Po potwierdzeniu zapisu czyści bufor. Jeśli znacznik pozostał ustawiony, przy następnym uruchomieniu aplikacja ponawia zapis pakietu. Serwer sprawdza, które zdarzenia są już w arkuszu, i dopisuje brakujące. Po odpowiedzi serwera klient usuwa pakiet z lokalnego bufora.
+W trakcie wysyłki aplikacja ustawia znacznik `needToVerifyData`. Po potwierdzeniu zapisu czyści bufor. Jeśli operacja została przerwana, następne uruchomienie może wywołać serwerową procedurę weryfikacji, a serwer kontroluje duplikaty. Rozwiązanie ogranicza ryzyko utraty zdarzeń i ponownego zapisania tych samych danych; nie jest jednak gwarancją pełnej transakcyjności.
 
 ### Automatyczna inicjalizacja nowego sklepu
-
-Kolejnym założeniem było możliwie bezobsługowe dołączanie kolejnych jednostek. Nie przygotowywałem ręcznie osobnego wdrożenia ani pliku Google Sheets dla każdego sklepu.
 
 Po identyfikacji użytkownika i jego przypisania organizacyjnego aplikacja mogła wywołać funkcje wymagające dostępu do danych sklepu. Serwerowa funkcja `getUnitDatabase()` korzysta z `getDatabaseFileID2()`, która sprawdza w Google Drive, czy istnieje plik danych danej jednostki dla odpowiedniego roku. Jeżeli go nie ma, wykonuje kopię arkusza-szablonu (`makeCopy()`), umieszcza ją we właściwym katalogu i inicjalizuje podstawowe dane sklepu. Tworzenie pliku jest chronione przez `LockService`, aby ograniczyć konflikt między równoczesnymi uruchomieniami.
 
@@ -95,11 +97,11 @@ Z punktu widzenia użytkownika nie był potrzebny osobny proces instalacji: pier
 
 ### Ochrona przed równoczesnym zapisem i duplikatami
 
-Serwer używa `LockService` podczas wyszukiwania duplikatów i dopisywania zdarzeń. Porównuje parę **użytkownik i czas zdarzenia** z wierszami już zapisanymi w arkuszu. Wersja firmowa wymagała konta w domenie Decathlonu. W wersji demonstracyjnej Cloudflare Turnstile jest sprawdzany przy zwykłej wysyłce. Ścieżka wznawiania zapisu wymaga ujednolicenia z tym mechanizmem.
+Przed modyfikacją arkusza serwer używa `LockService`. Przesyłane zdarzenia są sprawdzane pod kątem istniejącej pary **użytkownik + czas zdarzenia** przed dopisaniem nowych wierszy. **Wersja firmowa** wymagała zalogowania na konto w domenie Decathlonu. W **publicznej wersji demonstracyjnej** serwer sprawdza token Cloudflare Turnstile przy zwykłej wysyłce zdarzeń.
 
 ### Statystyki i przyrostowa agregacja — optymalizacja wydajności
 
-W miarę wzrostu wykorzystania aplikacji pierwotne podejście, polegające na odczycie i ponownym przeliczeniu statystyk ze wszystkich arkuszy jednostek, stało się zbyt kosztowne: aktualizacja potrafiła trwać **setki sekund**. Dlatego zaimplementowałem okresową, **przyrostową aktualizację zagregowanych statystyk**, oddzielając ją od ich wyświetlania.
+W miarę wzrostu wykorzystania aplikacji pierwotne podejście, polegające na odczycie i ponownym przeliczeniu statystyk ze wszystkich arkuszy jednostek, stało się zbyt kosztowne: aktualizacja potrafiła trwać **setki sekund**. Backend **aktualizuje agregaty przyrostowo**, a interfejs pobiera gotowe zestawienia.
 
 Funkcje serwerowe `makeStoresStatsData()` i `makePerPersonStatsData()` są przeznaczone do uruchamiania przez wyzwalacze czasowe Google Apps Script. W działającej wersji wyzwalacze były skonfigurowane do uruchamiania **co 5 minut**.
 
@@ -141,16 +143,19 @@ Aplikacja okresowo sprawdza statystyki (w kodzie interwał `dataRefreshTime = 10
 Repozytorium zawiera dwa procesy budowania:
 
 ```bash
-npm ci
-npm run buildall
+npm install
+npm run build     # frontend -> apps-script/
+npm run buildwp   # kod GAS TypeScript -> apps-script/main.js
 ```
 
-`npm run buildall` uruchamia `npm run build` (Parcel, frontend) oraz `npm run buildwp` (Webpack, backend). Pliki wynikowe trafiają do `apps-script/`, a punktem wejścia backendu jest `apps-script/main.js`.
-
-Do działania aplikacji potrzebne są projekt i wdrożenie w Google Apps Script, dostęp do zasobów Google Drive i Sheets, arkusz szablonowy oraz konfiguracja usług używanych przez dany wariant (People API w wersji firmowej, Turnstile w demonstracyjnej). Okresową agregację uruchamiają wyzwalacze skonfigurowane w Apps Script. Do przesłania artefaktów do projektu służy `clasp`.
+Komenda `npm run buildall` uruchamia oba procesy, a `clasp` służy do synchronizacji z projektem Google Apps Script. **Sam kod repozytorium nie wystarcza do uruchomienia kompletnego backendu**: potrzebne są odpowiednie uprawnienia Google Workspace, pliki arkuszy/szablonów, konfiguracja skryptu i wdrożenie aplikacji. Opis nie jest instrukcją wdrożenia produkcyjnego.
 
 ## Status projektu i dalszy rozwój
 
-Wersja oparta na Google Apps Script wywodzi się z aplikacji używanej w sklepach. Dalsze prace przy tej wersji koncentrują się na niezawodności synchronizacji, agregacji statystyk i utrzymaniu kodu.
+Repozytorium zawiera wersję Active Counter-+ opartą na Google Apps Script i Google Sheets, rozwijaną pierwotnie na potrzeby sklepów Decathlon.
 
-Osobno rozwijana jest nowa implementacja korzystająca z relacyjnej bazy danych Turso.
+Aplikacja była rozwijana iteracyjnie, w odpowiedzi na potrzeby użytkowników oraz problemy techniczne pojawiające się wraz ze wzrostem skali jej wykorzystania. Kod źródłowy odzwierciedla kolejne etapy rozwoju projektu, zastosowane rozwiązania oraz decyzje architektoniczne wynikające z dostępnych zasobów i ograniczeń technologicznych.
+
+**Planowana wersja 3.0** ma być kolejnym etapem rozwoju istniejącej aplikacji, skoncentrowanym na przeglądzie i poprawie niezawodności synchronizacji, agregacji statystyk, obsługi błędów, organizacji kodu oraz testowalności. Są to kierunki planowanych prac, a nie funkcjonalności już zaimplementowane w obecnej wersji.
+
+Niezależnie od tego istnieje koncepcja **osobnej implementacji** wykorzystującej relacyjną bazę SQL (Turso). Nie należy utożsamiać jej z planowaną modernizacją kodu Google Apps Script; jej architektura i funkcjonalności nie są przedmiotem tego README.
