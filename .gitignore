@@ -9,3 +9,6 @@
 # apps-script
 /apps-script
 !/apps-script/appsscript.json
+
+# Private screenshot originals
+/screenshots/originals/

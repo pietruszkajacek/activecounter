@@ -32,6 +32,7 @@ W dokumentacji **zdarzenie** oznacza zarejestrowaną przez pracownika informacj�
 
 - Rejestrowanie przez pracowników zdarzeń założenia konta lojalnościowego i bieżący podgląd wyników.
 - Przypisywanie zdarzeń do pracownika i sklepu, a w późniejszej wersji także do obszaru założenia konta: POK (kasy), hala sprzedaży, serwis lub event zewnętrzny.
+- Zmiana sklepu w ustawieniach, np. podczas oddelegowania, aby rejestrować zdarzenia dla jednostki, w której pracownik akurat pracuje.
 - Zliczanie zdarzeń zarejestrowanych przez użytkownika oraz lokalny bufor zdarzeń oczekujących na synchronizację.
 - Przechowywanie niewysłanych zdarzeń w IndexedDB (`idb-keyval`) i ich późniejsza synchronizacja z serwerem.
 - Obsługa przerwanej lub niejednoznacznie zakończonej synchronizacji: oznaczenie zdarzeń jako wymagających weryfikacji, ponowne sprawdzenie przy starcie i usunięcie ich z lokalnego bufora po potwierdzeniu zapisu.
@@ -76,6 +77,46 @@ flowchart TD
 **Kiosk sklepowy.** Decathlon wykorzystywał w sklepach duże ekrany do prezentowania aplikacji dla pracowników i klientów. Tryb kioskowy włącza się przy szerokości obszaru wyświetlania od 1536 px (breakpoint `2xl` w Tailwind CSS). Pokazuje statystyki sklepu i całej sieci, w tym porównanie wyników jednostek. Widok ten nie oferuje rejestrowania kont ani zakładki statystyk indywidualnych. **Co 5 minut automatycznie pobiera aktualne statystyki z serwera**.
 
 Warto odróżnić ten mechanizm od serwerowych wyzwalaczy Google Apps Script: **backend co 5 minut przygotowywał agregaty, a frontend kiosku niezależnie co 5 minut je pobierał**. Zdarzenia nie musiały więc natychmiast pojawiać się na kiosku — opóźnienie zależało od synchronizacji, agregacji i chwili następnego odświeżenia.
+
+### Widoki mobilne z demonstracji
+
+| Licznik zdarzeń | Potwierdzenie przed synchronizacją | Statystyki sklepu |
+| --- | --- | --- |
+| <img src="screenshots/demo-licznik.jpeg" alt="Licznik zdarzeń" width="230"> | <img src="screenshots/demo-przed-synchronizacja.jpeg" alt="Potwierdzenie przed synchronizacją" width="230"> | <img src="screenshots/demo-statystyki-sklepu.jpeg" alt="Statystyki sklepu" width="230"> |
+
+**Zmiana sklepu.** W menu profilu pracownik otwiera ustawienia, wybiera sklep z listy i zatwierdza zmianę. Może w ten sposób przypisać rejestrowane konta do sklepu, do którego został oddelegowany.
+
+| Menu profilu | Ustawienia przypisania | Lista sklepów |
+| --- | --- | --- |
+| <img src="screenshots/demo-menu-profilu.jpeg" alt="Menu profilu" width="230"> | <img src="screenshots/demo-ustawienia-sklepu.jpeg" alt="Ustawienia przypisania" width="230"> | <img src="screenshots/demo-lista-sklepow.jpeg" alt="Lista sklepów" width="230"> |
+
+Zakładka **Statystyki PL** obejmuje wszystkie sklepy korzystające z aplikacji. **TOP 100** pokazuje ranking pracowników według liczby zarejestrowanych zdarzeń.
+
+| Statystyki PL | Statystyki PL ze szczegółami | Ranking TOP 100 pracowników |
+| --- | --- | --- |
+| <img src="screenshots/demo-statystyki-pl.jpeg" alt="Statystyki PL" width="230"> | <img src="screenshots/demo-statystyki-pl-szczegoly.jpeg" alt="Statystyki PL ze szczegółami" width="230"> | <img src="screenshots/demo-ranking-top-100.jpeg" alt="Ranking TOP 100 pracowników" width="230"> |
+
+### Widoki kioskowe
+
+![Tryb kioskowy demo ze statystykami dziennymi, miesięcznymi i rocznymi dla sklepów i całej sieci](screenshots/demo-kiosk.png)
+
+*Tryb kioskowy wersji demonstracyjnej.*
+
+![Dwa monitory w sklepie. Po prawej widać tryb kioskowy Active Counter-+, a obraz na lewym ekranie jest rozmyty.](screenshots/kiosk-archiwalny.png)
+
+*Archiwalne zdjęcie kiosku sklepowego.*
+
+### Widoki z wersji produkcyjnej
+
+Archiwalne zrzuty pokazują porównanie sklepów, podsumowania dla Polski i ranking TOP 100. Identyfikatory osób i jednostek oraz wartości liczbowe zostały ukryte. Słupki zachowują proporcje z oryginalnych wykresów.
+
+| Porównanie miesięczne sklepów | Porównanie roczne sklepów |
+| --- | --- |
+| <img src="screenshots/produkcja-porownanie-sklepow.png" alt="Porównanie miesięczne sklepów" width="230"> | <img src="screenshots/produkcja-wyniki-sklepow.png" alt="Porównanie roczne sklepów" width="230"> |
+
+| Statystyki krajowe | Ranking TOP 100 |
+| --- | --- |
+| <img src="screenshots/produkcja-statystyki-krajowe.png" alt="Statystyki krajowe" width="230"> | <img src="screenshots/produkcja-ranking-top-100.png" alt="Ranking TOP 100" width="230"> |
 
 ## Wybrane rozwiązania techniczne
 
