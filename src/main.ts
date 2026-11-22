@@ -113,6 +113,7 @@ function saveAccountsWithDuplicateChecking(
   let ms: GoogleAppsScript.Spreadsheet.Sheet | null = null;
   
   for (let i = 0; i < tab.length; i++) {
+    let sums: GoogleAppsScript.Spreadsheet.Sheet | null = null;
     if (ss === null || year !== tab[i][0][1].getFullYear()) {
       year = tab[i][0][1].getFullYear();
 
@@ -120,12 +121,7 @@ function saveAccountsWithDuplicateChecking(
 
       ss = database.ss;
       ms = database.cms;
-      const sums = database.sums;
-
-      if (getNumOfUserAccountsYear(userEmail, sums) === null) {
-        addUserToDatabaseFile(userEmail, sums);
-      }
-      
+      sums = database.sums;
     } else {
       ms = ss.getSheetByName(monthNames[tab[i][0][1].getMonth()]);
       if (ms === null) throw new Error("Nie znaleziono skoroszytu...");
@@ -136,57 +132,64 @@ function saveAccountsWithDuplicateChecking(
     const lock = LockService.getScriptLock();
     // Waits for up to 30 seconds for other processes to finish.
     lock.waitLock(30000);
-    const lastRow = ms.getLastRow();
-    let end = lastRow;
+    try {
+      if (sums !== null && getNumOfUserAccountsYear(userEmail, sums) === null) {
+        addUserToDatabaseFile(userEmail, sums);
+        SpreadsheetApp.flush();
+      }
 
-    // Check for duplicate accounts
-    while (end >= 2) {
-      const start = end - sizeBuffData >= 2 ? end - sizeBuffData + 1 : 2;
-      const data = ms
-        .getRange(
-          start,
-          1,
-          start + sizeBuffData - 1 <= end ? sizeBuffData : end - 1,
-          2
-        )
-        .getDisplayValues() as [string, string][];
+      const lastRow = ms.getLastRow();
+      let end = lastRow;
 
-      tab[i] = tab[i].filter((item) => {
-        let result = true;
-        for (const idata of data) {
-          if (
-            idata[0] === item[0] &&
-            new Date(idata[1]).toISOString() === item[1].toISOString()
-          ) {
-            result = false;
-            break;
+      // Check for duplicate accounts
+      while (end >= 2) {
+        const start = end - sizeBuffData >= 2 ? end - sizeBuffData + 1 : 2;
+        const data = ms
+          .getRange(
+            start,
+            1,
+            start + sizeBuffData - 1 <= end ? sizeBuffData : end - 1,
+            2
+          )
+          .getDisplayValues() as [string, string][];
+
+        tab[i] = tab[i].filter((item) => {
+          let result = true;
+          for (const idata of data) {
+            if (
+              idata[0] === item[0] &&
+              new Date(idata[1]).toISOString() === item[1].toISOString()
+            ) {
+              result = false;
+              break;
+            }
           }
-        }
-        return result;
-      });
+          return result;
+        });
 
-      if (end - sizeBuffData < 2) break;
-      else end = end - sizeBuffData;
-    }
+        if (end - sizeBuffData < 2) break;
+        else end = end - sizeBuffData;
+      }
 
-    if (tab[i].length > 0) {
-      const exTab = tab[i].map((item: [string, Date]) => {
-        return [
-          item[0],
-          item[1],
-          signature !== ""
-            ? `${signature} ${new Date().toISOString()}`
-            : new Date(),
-          consolidation?.id
-        ];
-      });
-      ms.getRange(lastRow + 1, 1, exTab.length, exTab[0].length).setValues(
-        exTab
-      );
-      SpreadsheetApp.flush();
+      if (tab[i].length > 0) {
+        const exTab = tab[i].map((item: [string, Date]) => {
+          return [
+            item[0],
+            item[1],
+            signature !== ""
+              ? `${signature} ${new Date().toISOString()}`
+              : new Date(),
+            consolidation?.id
+          ];
+        });
+        ms.getRange(lastRow + 1, 1, exTab.length, exTab[0].length).setValues(
+          exTab
+        );
+        SpreadsheetApp.flush();
+      }
+    } finally {
+      lock.releaseLock();
     }
-    // Releases the lock so that other processes can continue.
-    lock.releaseLock();
   }
 }
 
@@ -372,35 +375,36 @@ function getDatabaseFileID2(
     // Waits for up to 30 seconds for other processes to finish.
     lock.waitLock(30000);
 
-    folderList = rootDACFolder.getFoldersByName(year.toString());
-    if (folderList.hasNext()) {
-      const yearFolder = folderList.next(); // Year folder
-      const fileList = yearFolder.getFilesByName(`${store.nr} / ${year}`);
-      if (fileList.hasNext()) {
-        result.id = fileList.next().getId();
-      } else {
-        const fileList = yearFolder.getFilesByName(
-          `${store.nr}`
-        );
+    try {
+      folderList = rootDACFolder.getFoldersByName(year.toString());
+      if (folderList.hasNext()) {
+        const yearFolder = folderList.next(); // Year folder
+        const fileList = yearFolder.getFilesByName(`${store.nr} / ${year}`);
         if (fileList.hasNext()) {
           result.id = fileList.next().getId();
         } else {
-          // copy template database files from file template
-          const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
-          result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, yearFolder).getId();
-          result.genNewFile = true;
+          const fileList = yearFolder.getFilesByName(
+            `${store.nr}`
+          );
+          if (fileList.hasNext()) {
+            result.id = fileList.next().getId();
+          } else {
+            // copy template database files from file template
+            const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
+            result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, yearFolder).getId();
+            result.genNewFile = true;
+          }
         }
+      } else {
+        // create current year folder and copy database file if it doesn't exist
+        const createdYearFolder = rootDACFolder.createFolder(year.toString());
+        const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
+        result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, createdYearFolder).getId();
+        result.genNewFile = true;
       }
-    } else {
-      // create current year folder and copy database file if it doesn't exist
-      const createdYearFolder = rootDACFolder.createFolder(year.toString());
-      const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
-      result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, createdYearFolder).getId();
-      result.genNewFile = true;
+    } finally {
+      lock.releaseLock();
     }
-
-    // Releases the lock so that other processes can continue.
-    lock.releaseLock();
   } else {
     // create root folder, current year folder and copy database file if it doesn't exist
     // const rootDACFolder = DriveApp.createFolder(rootDir);
