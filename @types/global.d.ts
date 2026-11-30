@@ -15,8 +15,8 @@ declare global {
   var getScriptURL;
   var getIndividualTabStatsData;
 
-  var makeStoresStatsData;
-  var makePerPersonStatsData;
+  var makeStoresStatsData_;
+  var makePerPersonStatsData_;
 
   var getUserStatsData;
   var getStatsData;

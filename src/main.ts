@@ -547,7 +547,7 @@ function getNumOfUserAccountsYear(email: string, sums: GoogleAppsScript.Spreadsh
   return null;
 }
 
-function makeStoresStatsData() {
+function makeStoresStatsData_() {
   const oldCachedStatsData: StoresCachedStatsDataAndTime = {
     todayStatData: [],
     monthStatData: [],
@@ -1074,7 +1074,7 @@ function numberRanking(
   });
 }
 
-function makePerPersonStatsData() {
+function makePerPersonStatsData_() {
   const oldCachedStatsData: PerPersonCachedStatsDataAndTime = {
     todayStatData: [],
     monthStatData: [],
@@ -1559,8 +1559,8 @@ global.finalizingUploadAccountsRequest = finalizingUploadAccountsRequest;
 global.getScriptURL = getScriptURL;
 global.getIndividualTabStatsData = getIndividualTabStatsData;
 
-global.makeStoresStatsData = makeStoresStatsData;
-global.makePerPersonStatsData = makePerPersonStatsData;
+global.makeStoresStatsData_ = makeStoresStatsData_;
+global.makePerPersonStatsData_ = makePerPersonStatsData_;
 
 global.getUserStatsData = getUserStatsData;
 global.getStatsData = getStatsData;
