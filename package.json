@@ -4,6 +4,7 @@
   "version": "2.4.1",
   "description": "",
   "scripts": {
+    "test": "node --test",
     "glogin": "clasp login",
     "glogout": "clasp logout",
     "gcreate": "clasp create --title 'Active Counter' --rootDir ./apps-script",
