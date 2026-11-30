@@ -17,6 +17,7 @@ declare global {
 
   var makeStoresStatsData_;
   var makePerPersonStatsData_;
+  var generateDemoAccounts_;
 
   var getUserStatsData;
   var getStatsData;

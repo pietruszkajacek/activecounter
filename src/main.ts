@@ -28,6 +28,8 @@ const currentMonth = currentDate.getMonth();
 const currentYear = currentDate.getFullYear();
 const turnstileSecretKeyProperty = "TURNSTILE_SECRET_KEY";
 const expectedTurnstileAction = "sync-data";
+const demoDataRootProperty = "DEMO_DATA_ROOT";
+const demoGeneratorEnabledProperty = "DEMO_GENERATOR_ENABLED";
 
 type TurnstileVerifyResponse = {
   success: boolean;
@@ -49,6 +51,12 @@ function getActiveUserEmail() : string {
 
 function getScriptURL() {
   return ScriptApp.getService().getUrl();
+}
+
+function getDataRoot() {
+  return APP_CONFIG.demoMode
+    ? PropertiesService.getScriptProperties().getProperty(demoDataRootProperty)?.trim() || rootDir
+    : rootDir;
 }
 
 function doGet() {
@@ -97,15 +105,15 @@ function prepareDataItemsYearMonth(data: [string, Date][]) {
 }
 
 function saveAccountsWithDuplicateChecking(
-  req: string,
+  userEmail: string,
+  events: {time: string}[],
   store: StoreIdb,
   consolidation: Consolidation | null,
-  signature: string = ""
+  signature: string = "",
+  dataRoot: string = getDataRoot()
 ) {
-  const userEmail = getActiveUserEmail(); // Session.getActiveUser().getEmail();
-
   const tab = prepareDataItemsYearMonth(
-    validatePrepareDataItems(userEmail, JSON.parse(req))
+    validatePrepareDataItems(userEmail, events)
   );
 
   let year: number | null = null;
@@ -117,7 +125,7 @@ function saveAccountsWithDuplicateChecking(
     if (ss === null || year !== tab[i][0][1].getFullYear()) {
       year = tab[i][0][1].getFullYear();
 
-      const database  = getUnitDatabase(rootDir, store, tab[i][0][1].getMonth(), year);
+      const database  = getUnitDatabase(dataRoot, store, tab[i][0][1].getMonth(), year);
 
       ss = database.ss;
       ms = database.cms;
@@ -194,7 +202,34 @@ function saveAccountsWithDuplicateChecking(
 }
 
 function finalizingUploadAccountsRequest(req: string, store: StoreIdb, consolidation: Consolidation | null) {
-  saveAccountsWithDuplicateChecking(req, store, consolidation, "###");
+  saveAccountsWithDuplicateChecking(getActiveUserEmail(), JSON.parse(req), store, consolidation, "###");
+}
+
+function generateDemoAccounts_() {
+  if (!APP_CONFIG.demoMode) return;
+
+  const properties = PropertiesService.getScriptProperties();
+  if (properties.getProperty(demoGeneratorEnabledProperty) !== "true") return;
+
+  const dataRoot = getDataRoot();
+  if (dataRoot === rootDir) {
+    throw new Error("Generator wymaga osobnego katalogu danych wskazanego w DEMO_DATA_ROOT.");
+  }
+
+  const demoStores = stores.filter(store => store.country === "PL" && /^\d{4}$/.test(store.nr));
+  const eventCount = Math.floor(Math.random() * 11);
+  const latestSecond = Math.floor(Date.now() / 1000) * 1000;
+
+  for (let index = 0; index < eventCount; index++) {
+    const store = demoStores[Math.floor(Math.random() * demoStores.length)];
+    const employeeNumber = Math.floor(Math.random() * 10) + 1;
+    const consolidation = consolidations[Math.floor(Math.random() * consolidations.length)];
+    const email = `demo-${String(employeeNumber).padStart(2, "0")}.pracownik@sklep-${store.nr}.invalid`;
+    // Keep generated timestamps distinct even in sheets displaying seconds only.
+    const time = new Date(latestSecond - (eventCount - 1 - index) * 1000).toISOString();
+
+    saveAccountsWithDuplicateChecking(email, [{ time }], store, consolidation, "DEMO", dataRoot);
+  }
 }
 
 function verifyTurnstileToken(turnstileToken: string) {
@@ -245,7 +280,7 @@ function verifyTurnstileToken(turnstileToken: string) {
 function saveLocalAccounts(req: string, store: StoreIdb, consolidation: Consolidation, turnstileToken: string) {
   verifyTurnstileToken(turnstileToken);
 
-  saveAccountsWithDuplicateChecking(req, store, consolidation);
+  saveAccountsWithDuplicateChecking(getActiveUserEmail(), JSON.parse(req), store, consolidation);
   
   // return getIndividualStatsData(Session.getActiveUser().getEmail(), currentMonth, currentYear, store);
   return getIndividualStatsData(getActiveUserEmail(), currentMonth, currentYear, store);
@@ -451,7 +486,7 @@ function getUnitDatabase(rootDir: string,
 
 function getIndividualStatsData(email: string, month: number, year: number, store: StoreIdb) : RemoteAccountsData {
   const activeUserData = getActiveUserData(email);
-  const { cms, sums } = getUnitDatabase(rootDir, store, month, year);
+  const { cms, sums } = getUnitDatabase(getDataRoot(), store, month, year);
 
   // const NumOfUserAccountsYear = getNumOfUserAccountsYear(email, sums);
 
@@ -500,7 +535,7 @@ function getUserUnitStatsData(store: StoreIdb) {
 function getIndividualUnitStatsData(store: StoreIdb) {
   const email = getActiveUserEmail(); // Session.getActiveUser().getEmail();
   const { cms, sums, gsums } = getUnitDatabase(
-    rootDir,
+    getDataRoot(),
     store,
     currentMonth,
     currentYear
@@ -568,7 +603,7 @@ function makeStoresStatsData_() {
 
   const currentDate = new Date();
 
-  let folderList = DriveApp.getFoldersByName(rootDir);
+  let folderList = DriveApp.getFoldersByName(getDataRoot());
   if (folderList.hasNext()) {
     const rootDACFolder = folderList.next(); // ActiveCounter dir
     folderList = rootDACFolder.getFoldersByName(currentYear.toString());
@@ -931,7 +966,7 @@ function getStatsData(store: StoreIdb): AccountsStatsData {
 
 function getUnitTabStatsData(store: StoreIdb): UnitStatsData {
   const { cms, sums, gsums } = getUnitDatabase(
-    rootDir,
+    getDataRoot(),
     store,
     currentMonth,
     currentYear
@@ -1093,7 +1128,7 @@ function makePerPersonStatsData_() {
     yearStatData: [],
   };
 
-  let folderList = DriveApp.getFoldersByName(rootDir);
+  let folderList = DriveApp.getFoldersByName(getDataRoot());
   if (folderList.hasNext()) {
     const rootDACFolder = folderList.next(); // ActiveCounter dir
     folderList = rootDACFolder.getFoldersByName(currentYear.toString());
@@ -1561,6 +1596,7 @@ global.getIndividualTabStatsData = getIndividualTabStatsData;
 
 global.makeStoresStatsData_ = makeStoresStatsData_;
 global.makePerPersonStatsData_ = makePerPersonStatsData_;
+global.generateDemoAccounts_ = generateDemoAccounts_;
 
 global.getUserStatsData = getUserStatsData;
 global.getStatsData = getStatsData;

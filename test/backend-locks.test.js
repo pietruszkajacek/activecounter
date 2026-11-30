@@ -70,6 +70,9 @@ function createBackend({ failDrive = false, failFirstWrite = false, failLock = f
       return constants;
     },
     Session: { getActiveUser: () => ({ getEmail: () => email }) },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: () => null }),
+    },
     LockService: {
       getScriptLock: () => ({
         waitLock() {
