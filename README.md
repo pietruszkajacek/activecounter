@@ -144,7 +144,17 @@ Przed modyfikacją arkusza serwer używa `LockService`. Przesyłane zdarzenia s�
 
 W miarę wzrostu wykorzystania aplikacji pierwotne podejście, polegające na odczycie i ponownym przeliczeniu statystyk ze wszystkich arkuszy jednostek, stało się zbyt kosztowne: aktualizacja potrafiła trwać **setki sekund**. Backend **aktualizuje agregaty przyrostowo**, a interfejs pobiera gotowe zestawienia.
 
-Funkcje serwerowe `makeStoresStatsData_()` i `makePerPersonStatsData_()` uruchamiają się przez wyzwalacze czasowe Google Apps Script **co 5 minut**. Instalator `installStatsTriggers_()` z pliku `src/setup.ts` tworzy brakujące wyzwalacze dla obu agregatorów i generatora `generateDemoAccounts_()`. Uruchom go z edytora Apps Script i zaakceptuj wymagany zakres OAuth `https://www.googleapis.com/auth/script.scriptapp` zadeklarowany w manifeście. Końcowy znak `_` blokuje wywołanie instalatora i wyzwalanych funkcji przez `google.script.run`. Jeśli projekt ma jeszcze wyzwalacze kierujące do dawnych nazw bez `_`, usuń je po sprawdzeniu nowych.
+Funkcje serwerowe `makeStoresStatsData_()` i `makePerPersonStatsData_()` uruchamiają się przez wyzwalacze czasowe Google Apps Script **co 5 minut**. Instalator `installStatsTriggers_()` z pliku `src/setup.ts` tworzy brakujące wyzwalacze dla obu agregatorów i generatora `generateDemoAccounts_()`. Końcowy znak `_` ukrywa te funkcje w menu **Uruchom** i blokuje ich wywołanie przez `google.script.run`.
+
+Po wysłaniu plików przez `clasp push` dodaj w edytorze Apps Script tymczasową funkcję w kodzie deweloperskim:
+
+```js
+function installStatsTriggers() {
+  installStatsTriggers_();
+}
+```
+
+Uruchom `installStatsTriggers` z edytora i przyznaj zakres OAuth `https://www.googleapis.com/auth/script.scriptapp` zadeklarowany w manifeście. Po sprawdzeniu listy wyzwalaczy usuń tymczasową funkcję i zapisz projekt. Jeśli projekt ma jeszcze wyzwalacze kierujące do dawnych nazw bez `_`, usuń je po sprawdzeniu nowych.
 
 Podczas aktualizacji funkcje przeglądają pliki jednostek w katalogu bieżącego roku i sprawdzają `file.getLastUpdated()`. **Szczegółowy odczyt arkusza** następuje tylko wtedy, gdy plik był modyfikowany w ciągu ostatnich **5 minut**. Nowe wyniki zastępują odpowiadające im wpisy w uprzednio przygotowanych zestawieniach; wyniki pozostałych jednostek są zachowywane. Dane sklepów i pracowników są przygotowywane osobno, dla ujęć dziennych, miesięcznych i rocznych.
 
