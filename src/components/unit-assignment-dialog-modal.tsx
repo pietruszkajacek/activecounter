@@ -138,7 +138,7 @@ export default function UnitAssignmentDialogModal({
               }
             }
           })
-          .getIndividualUnitStatsData(selectedStore);
+          .getIndividualUnitStatsData(selectedStore, initData.demoProfileToken);
       } else {
         closeSettingsDialogModal();
       }

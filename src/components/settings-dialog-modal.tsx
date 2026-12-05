@@ -127,7 +127,7 @@ export default function SettingsDialogModal() {
               }
             }
           })
-          .getIndividualUnitStatsData(selectedStore);
+          .getIndividualUnitStatsData(selectedStore, initData.demoProfileToken);
       } else {
         closeSettingsDialogModal();
       }

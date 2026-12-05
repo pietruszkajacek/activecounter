@@ -22,7 +22,6 @@ import useInterval from "./hooks/useInterval";
 import { update } from "idb-keyval";
 import ProfileDropdownMenu from "./components/profile-dropdown-menu";
 import { googleScriptRun } from "./lib/api";
-import { StoreIdb } from "@/interfaces/store-idb";
 import { useBeforeunload } from 'react-beforeunload';
 import { InitDataContext } from "./components/init-data-provider";
 import { PerPersonStatsDataContext, StoresStatsDataContext, UnitStatsDataContext } from "./components/stats-data-providers ";
@@ -110,7 +109,7 @@ export default function MainPage() {
     success: (response: resType) => void,
     failure: (error: Error) => void,
     time: DOMHighResTimeStamp | null = null,
-    param: StoreIdb | null = null
+    params: unknown[] = []
   ) {
     if (!wait) {
       if (time === null || performance.now() - time > dataRefreshTime) {
@@ -129,7 +128,7 @@ export default function MainPage() {
               failure(error);
             }
           },
-          [param]
+          params
         );
       }
     }
@@ -151,11 +150,11 @@ export default function MainPage() {
             console.log(error);
           },
           null,
-          {
+          [{
             nr: initData.storeID,
             country: initData.country,
             name: initData.storeName,
-          }
+          }, initData.demoProfileToken]
         );
         break;
 
@@ -178,11 +177,11 @@ export default function MainPage() {
             console.log(error.message);
           },
           null,
-          {
+          [{
             nr: initData.storeID,
             country: initData.country,
             name: initData.storeName,
-          }
+          }]
         );
         break;
 
@@ -356,7 +355,7 @@ export default function MainPage() {
             nr: initData.storeID,
             name: initData.storeName,
             country: initData.country,
-          }, initData.consolidation, turnstileToken);
+          }, initData.consolidation, turnstileToken, initData.demoProfileToken);
       }).catch(() => {
         setSendingData(false);
         setSendDataOK(false);
@@ -430,7 +429,8 @@ export default function MainPage() {
             <p className="2xl:hidden bg-newdecat-700 text-white text-right text-2xl p-2 truncate">{`Cześć! ${initData.firstName} ${initData.lastName}`}</p>
             <p className="hidden 2xl:block bg-newdecat-700 text-white text-right text-2xl p-2 truncate">{`Miłego dnia! ${initData.storeName}`}</p>
             <p className="2xl:hidden font-roboto text-sm italic bg-white text-newdecat-700 text-right p-2 truncate">
-              {`${initData.email} / ${initData.storeName} (${initData.storeID}) / ${initData.country}`}
+              {!initData.demoProfileToken && `${initData.email} / `}
+              {`${initData.storeName} (${initData.storeID}) / ${initData.country}`}
             </p>
             <p className="hidden 2xl:block font-roboto text-sm italic bg-white text-newdecat-700 text-right p-2 truncate">
               {`${initData.storeName} (${initData.storeID}) / ${initData.country}`}

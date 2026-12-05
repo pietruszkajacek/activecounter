@@ -22,6 +22,7 @@ import type {
   UnitStatsData,
 } from "@/interfaces/stats-data";
 import type { StoreIdb } from "@/interfaces/store-idb";
+import { createDemoProfile, readDemoProfile } from "./lib/demo-profile";
 
 const currentDate = new Date();
 const currentMonth = currentDate.getMonth();
@@ -39,14 +40,10 @@ type TurnstileVerifyResponse = {
   hostname?: string;
 };
 
-function getActiveUserEmail() : string {
-  const email = Session.getActiveUser().getEmail();
-
-  if (APP_CONFIG.demoMode) {
-    return (email !== "") ? email : APP_CONFIG.demoEmail;
-  } else {
-    return email;
-  }  
+function getActiveUserEmail(demoProfileToken: string | null): string {
+  return APP_CONFIG.demoMode
+    ? readDemoProfile(demoProfileToken).email
+    : Session.getActiveUser().getEmail();
 }
 
 function getScriptURL() {
@@ -201,8 +198,10 @@ function saveAccountsWithDuplicateChecking(
   }
 }
 
-function finalizingUploadAccountsRequest(req: string, store: StoreIdb, consolidation: Consolidation | null) {
-  saveAccountsWithDuplicateChecking(getActiveUserEmail(), JSON.parse(req), store, consolidation, "###");
+function finalizingUploadAccountsRequest(
+  req: string, store: StoreIdb, consolidation: Consolidation | null, demoProfileToken: string | null = null
+) {
+  saveAccountsWithDuplicateChecking(getActiveUserEmail(demoProfileToken), JSON.parse(req), store, consolidation, "###");
 }
 
 function generateDemoAccounts_() {
@@ -277,53 +276,41 @@ function verifyTurnstileToken(turnstileToken: string) {
   }
 }
 
-function saveLocalAccounts(req: string, store: StoreIdb, consolidation: Consolidation, turnstileToken: string) {
+function saveLocalAccounts(
+  req: string, store: StoreIdb, consolidation: Consolidation, turnstileToken: string, demoProfileToken: string | null = null
+) {
+  const email = getActiveUserEmail(demoProfileToken);
   verifyTurnstileToken(turnstileToken);
-
-  saveAccountsWithDuplicateChecking(getActiveUserEmail(), JSON.parse(req), store, consolidation);
-  
-  // return getIndividualStatsData(Session.getActiveUser().getEmail(), currentMonth, currentYear, store);
-  return getIndividualStatsData(getActiveUserEmail(), currentMonth, currentYear, store);
+  saveAccountsWithDuplicateChecking(email, JSON.parse(req), store, consolidation);
+  return getIndividualStatsData(email, currentMonth, currentYear, store);
 }
 
-function init(): InitData {
-  const userEmail = getActiveUserEmail();  // Session.getActiveUser().getEmail();
+function init(demoProfileToken: string | null = null): InitData {
+  const demoProfile = APP_CONFIG.demoMode
+    ? (demoProfileToken === null ? createDemoProfile() : readDemoProfile(demoProfileToken))
+    : null;
+  const userEmail = demoProfile?.email ?? getActiveUserEmail(null);
+  const profile = demoProfile
+    ? {
+      userID: demoProfile.userID,
+      userLogin: demoProfile.code,
+      pic: APP_CONFIG.defaultAvatarUrl,
+      firstName: "Demo",
+      lastName: demoProfile.code,
+      storeID: stores[0].nr,
+      storeName: stores[0].name,
+      country: stores[0].country,
+    }
+    : getActiveUserData(userEmail);
 
-  let activeUserData: InitData = {
-    userID: 'demo',
-    userLogin: 'demo',
+  const activeUserData: InitData = {
+    ...profile,
     email: userEmail,
-    pic: APP_CONFIG.defaultAvatarUrl,
-    firstName: '',
-    lastName: '',
-    storeID: '',
-    storeName: '',
-    country: 'PL',
+    demoProfileToken: demoProfile?.token ?? null,
     consolidation: null,
     stores: [...stores],
-    consolidations: consolidations
+    consolidations,
   };
-
-  if (!APP_CONFIG.demoMode) {
-    activeUserData = { ...activeUserData, ...getActiveUserData(userEmail) };
-  } else {
-    (userEmail !== APP_CONFIG.demoEmail)
-      ? activeUserData = {
-        ...activeUserData,
-        pic: APP_CONFIG.creatorProfileImageUrl,
-        firstName: 'Jacek',
-        lastName: 'Pietruszka',
-        storeID: '0000',
-        storeName: 'Matrix'
-      }
-      : activeUserData = {
-        ...activeUserData,
-        firstName: 'User',
-        lastName: 'Demo',
-        storeID: stores[0].nr,
-        storeName: stores[0].name
-      }
-  }
 
   const requiredFields = [
     "userID",
@@ -485,7 +472,7 @@ function getUnitDatabase(rootDir: string,
 }
 
 function getIndividualStatsData(email: string, month: number, year: number, store: StoreIdb) : RemoteAccountsData {
-  const activeUserData = getActiveUserData(email);
+  const activeUserData = APP_CONFIG.demoMode ? null : getActiveUserData(email);
   const { cms, sums } = getUnitDatabase(getDataRoot(), store, month, year);
 
   // const NumOfUserAccountsYear = getNumOfUserAccountsYear(email, sums);
@@ -493,7 +480,7 @@ function getIndividualStatsData(email: string, month: number, year: number, stor
   const numOfUserAccountsMonthsYear = getNumOfUserAccountsMonthsYear(email, sums);
 
   if (numOfUserAccountsMonthsYear === null) {
-    if (store.nr === activeUserData.storeID) {
+    if (store.nr === activeUserData?.storeID) {
       addUserToDatabaseFile(email, sums);
     }
     return {
@@ -514,26 +501,26 @@ function getIndividualStatsData(email: string, month: number, year: number, stor
 
 // }
 
-function getUserStatsData(store: StoreIdb): RemoteAccountsData {
-  return getIndividualTabStatsData(store);
+function getUserStatsData(store: StoreIdb, demoProfileToken: string | null = null): RemoteAccountsData {
+  return getIndividualTabStatsData(store, demoProfileToken);
 }
 
-function getIndividualTabStatsData(store: StoreIdb): RemoteAccountsData {
+function getIndividualTabStatsData(store: StoreIdb, demoProfileToken: string | null = null): RemoteAccountsData {
   // TODO: validate store data
   return getIndividualStatsData(
-    getActiveUserEmail(), // Session.getActiveUser().getEmail(),
+    getActiveUserEmail(demoProfileToken),
     currentMonth,
     currentYear,
     store
   );
 }
 
-function getUserUnitStatsData(store: StoreIdb) {
-  return getIndividualUnitStatsData(store);
+function getUserUnitStatsData(store: StoreIdb, demoProfileToken: string | null = null) {
+  return getIndividualUnitStatsData(store, demoProfileToken);
 }
 
-function getIndividualUnitStatsData(store: StoreIdb) {
-  const email = getActiveUserEmail(); // Session.getActiveUser().getEmail();
+function getIndividualUnitStatsData(store: StoreIdb, demoProfileToken: string | null = null) {
+  const email = getActiveUserEmail(demoProfileToken);
   const { cms, sums, gsums } = getUnitDatabase(
     getDataRoot(),
     store,

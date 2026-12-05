@@ -21,6 +21,7 @@ import { default as Alert } from "./components/modal-dialog";
 import useOnlyOneAppTab from "./hooks/useOnlyOneAppTab";
 
 import { get, set, update } from "idb-keyval";
+import { googleScriptRun } from "./lib/api";
 import useMountedState from "./hooks/useMountedState";
 import { PerPersonStatsDataReChartsWithStamp, StoresStatsDataReChartsWithStamp, UnitStatsDataReChartsWithStamp } from "@/interfaces/stats-data-recharts";
 
@@ -28,6 +29,25 @@ const version = "2.4.1";
 const build = "548a4d6";
 
 let didInit = false;
+const demoProfileTokenKey = "demo-profile-token";
+
+async function loadInitData(): Promise<InitData> {
+  const request = (token: string | null) => new Promise<InitData>((resolve, reject) => {
+    googleScriptRun<InitData>("init", resolve, reject, [token]);
+  });
+
+  const storedToken = (await get<string>(demoProfileTokenKey)) ?? null;
+  const response = await request(storedToken);
+  if (storedToken !== null || response.demoProfileToken === null) return response;
+
+  const issuedToken = response.demoProfileToken;
+  // Two tabs may request an initial profile, but only the first saved token wins.
+  await update<string>(demoProfileTokenKey, token => token ?? issuedToken);
+  const savedToken = await get<string>(demoProfileTokenKey);
+  return savedToken !== undefined && savedToken !== issuedToken
+    ? request(savedToken)
+    : response;
+}
 
 type AlertProperties = {
   title: string;
@@ -82,166 +102,112 @@ function App() {
   useEffect(() => {
     if (!didInit) {
       didInit = true;
-      google.script.run
-        .withSuccessHandler((response: InitData) => {
+      loadInitData()
+        .then((response) => {
           if (isMounted()) {
-            const localAccountsJSONStr = localStorage.getItem("localAccounts");
-            const remoteAccountsJSONStr =
-              localStorage.getItem("remoteAccounts");
-            if (localAccountsJSONStr || remoteAccountsJSONStr) {
-              // first launch app with IDB - before converting from localstorage to IDB...
-              try {
-                const oldLocalAccounts: AccountCreated[] = localAccountsJSONStr
-                  ? JSON.parse(localAccountsJSONStr)
-                  : [];
+            get<DataKeyIDB>(response.userID)
+              .then((key) => {
+                if (key) {
+                  if (key.needToVerifyData) {
+                    google.script.run
+                      .withSuccessHandler(() => {
+                        if (isMounted()) {
+                          update<DataKeyIDB>(response.userID, () => {
+                            return {
+                              accounts: [],
+                              store: key.store,
+                              needToVerifyData: false,
+                              consolidation: key.consolidation ? key.consolidation : response.consolidation
+                            };
+                          })
+                            .then(() => {
+                              setLocalAccounts([]);
+                              setInitData({
+                                ...response,
+                                storeID: key.store.nr,
+                                storeName: key.store.name,
+                                country: key.store.country,
+                                consolidation: key.consolidation
+                              });
+                            })
+                            .catch(() => {
+                              // Cleaning local data after finalizing uploads accounts request failed...
+                              setAlertProperties({
+                                ...alertProperties,
+                                notification:
+                                  "Failed to update IDB-Keyvals...",
+                              });
+                              setIsAlertOpen(true);
+                            });
+                        }
+                      })
+                      .withFailureHandler((error: Error | string) => {
+                        if (isMounted()) {
+                          setAlertProperties({
+                            ...alertProperties,
+                            notification: typeof error === "object" ? error.message : error,
+                          });
+                          setIsAlertOpen(true);
+                        }
+                      })
+                      .finalizingUploadAccountsRequest(
+                        JSON.stringify(key.accounts),
+                        key.store,
+                        key.consolidation,
+                        response.demoProfileToken
+                      );
 
-                setTextInfo("Aktualizuję aplikację...");
-
-                set(response.userID, {
-                  accounts: oldLocalAccounts,
-                  store: {
-                    nr: response.storeID,
-                    name: response.storeName,
-                    country: response.country,
-                  },
-                  needToVerifyData: false,
-                  consolidation: response.consolidation,
-                })
-                  .then(() => {
-                    localStorage.removeItem("localAccounts");
-                    localStorage.removeItem("remoteAccounts");
-
+                    setTextInfo("Weryfikacja danych...");
+                  } else {
+                    setLocalAccounts(key.accounts);
                     setInitData({
                       ...response,
+                      storeID: key.store.nr,
+                      storeName: key.store.name,
+                      country: key.store.country,
+                      consolidation: key.consolidation ? key.consolidation : response.consolidation
                     });
-                    setLocalAccounts(oldLocalAccounts);
-
-                    setIsSettingsDialogModalOpen(true);
+                  }
+                } else {
+                  // first launch of the application...
+                  set(response.userID, {
+                    accounts: [],
+                    store: {
+                      nr: response.storeID,
+                      name: response.storeName,
+                      country: response.country,
+                    },
+                    needToVerifyData: false,
+                    consolidation: response.consolidation,
                   })
-                  .catch(() => {
-                    // Failed to convert localstorage to IDB-Keyval...
-                    setAlertProperties({
-                      ...alertProperties,
-                      notification: "Failed to store IDB-Keyvals...",
-                    });
-                    setIsAlertOpen(true);
-                  });
-              } catch (error) {
-                // localAccounts localStorage items is not valid JSON...
-                if (error instanceof SyntaxError) {
-                  setAlertProperties({
-                    ...alertProperties,
-                    title: error.name,
-                    notification: error.message,
-                  });
-                }
-                setIsAlertOpen(true);
-              }
-            } else {
-              // launch app after convert to IDB...
-              get<DataKeyIDB>(response.userID)
-                .then((key) => {
-                  if (key) {
-                    if (key.needToVerifyData) {
-                      google.script.run
-                        .withSuccessHandler(() => {
-                          if (isMounted()) {
-                            update<DataKeyIDB>(response.userID, () => {
-                              return {
-                                accounts: [],
-                                store: key.store,
-                                needToVerifyData: false,
-                                consolidation: key.consolidation ? key.consolidation : response.consolidation
-                              };
-                            })
-                              .then(() => {
-                                setLocalAccounts([]);
-                                setInitData({
-                                  ...response,
-                                  storeID: key.store.nr,
-                                  storeName: key.store.name,
-                                  country: key.store.country,
-                                  consolidation: key.consolidation
-                                });
-                              })
-                              .catch(() => {
-                                // Cleaning local data after finalizing uploads accounts request failed...
-                                setAlertProperties({
-                                  ...alertProperties,
-                                  notification:
-                                    "Failed to update IDB-Keyvals...",
-                                });
-                                setIsAlertOpen(true);
-                              });
-                          }
-                        })
-                        .withFailureHandler((error: Error | string) => {
-                          if (isMounted()) {
-                            setAlertProperties({
-                              ...alertProperties,
-                              notification: typeof error === "object" ? error.message : error,
-                            });
-                            setIsAlertOpen(true);
-                          }
-                        })
-                        .finalizingUploadAccountsRequest(
-                          JSON.stringify(key.accounts),
-                          key.store,
-                          key.consolidation
-                        );
-
-                      setTextInfo("Weryfikacja danych...");
-                    } else {
-                      setLocalAccounts(key.accounts);
+                    .then(() => {
                       setInitData({
                         ...response,
-                        storeID: key.store.nr,
-                        storeName: key.store.name,
-                        country: key.store.country,
-                        consolidation: key.consolidation ? key.consolidation : response.consolidation
                       });
-                    }
-                  } else {
-                    // first launch of the application...
-                    set(response.userID, {
-                      accounts: [],
-                      store: {
-                        nr: response.storeID,
-                        name: response.storeName,
-                        country: response.country,
-                      },
-                      needToVerifyData: false,
-                      consolidation: response.consolidation,
+                      setLocalAccounts([]);
+                      setIsSettingsDialogModalOpen(true);
+                      // setisConsolidationModalOpen(true);
+                      // setisUnitAssignmentModalOpen(true);
                     })
-                      .then(() => {
-                        setInitData({
-                          ...response,
-                        });
-                        setLocalAccounts([]);
-                        setIsSettingsDialogModalOpen(true);
-                        // setisConsolidationModalOpen(true);
-                        // setisUnitAssignmentModalOpen(true);
-                      })
-                      .catch(() => {
-                        setAlertProperties({
-                          ...alertProperties,
-                          notification: "Failed to store IDB-Keyvals...",
-                        });
-                        setIsAlertOpen(true);
+                    .catch(() => {
+                      setAlertProperties({
+                        ...alertProperties,
+                        notification: "Failed to store IDB-Keyvals...",
                       });
-                  }
-                })
-                .catch(() => {
-                  setAlertProperties({
-                    ...alertProperties,
-                    notification: "Failed to read IDB-Keyvals...",
-                  });
-                  setIsAlertOpen(true);
+                      setIsAlertOpen(true);
+                    });
+                }
+              })
+              .catch(() => {
+                setAlertProperties({
+                  ...alertProperties,
+                  notification: "Failed to read IDB-Keyvals...",
                 });
-            }
+                setIsAlertOpen(true);
+              });
           }
         })
-        .withFailureHandler((error: Error | string) => {
+        .catch((error: Error | string) => {
           if (isMounted()) {
             setAlertProperties({
               ...alertProperties,
@@ -249,8 +215,7 @@ function App() {
             });
             setIsAlertOpen(true);
           }
-        })
-        .init();
+        });
 
       setTextInfo("Inicjalizuję aplikację...");
     }

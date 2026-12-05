@@ -1,7 +1,6 @@
 
 export const APP_CONFIG = {
   demoMode: true,
-  demoEmail: 'demo.demo@activecounter.com',
   creatorProfileImageUrl: "https://lh3.googleusercontent.com/-tvVFPvTC8g8/AAAAAAAAAAI/AAAAAAAAAAA/ALKGfkleKJvmQQNXYB-ol854__RR6q6l0Q/photo.jpg?sz=100",
   defaultAvatarUrl: "https://lh3.googleusercontent.com/a-/AOh14Gj-cdUSUVoEge7rD5a063tQkyTDT3mripEuDZ0v=s100"
 } as const;

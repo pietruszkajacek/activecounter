@@ -5,6 +5,7 @@ type InitData = {
   userID: string;
   userLogin: string;
   email: string;
+  demoProfileToken: string | null;
   pic: string;
   firstName: string;
   lastName: string;

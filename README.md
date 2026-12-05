@@ -191,7 +191,11 @@ npm run buildwp   # kod GAS TypeScript -> apps-script/main.js
 
 Komenda `npm run buildall` uruchamia oba procesy, a `clasp` służy do synchronizacji z projektem Google Apps Script. **Sam kod repozytorium nie wystarcza do uruchomienia kompletnego backendu**: potrzebne są odpowiednie uprawnienia Google Workspace, pliki arkuszy/szablonów, konfiguracja skryptu i wdrożenie aplikacji. Opis nie jest instrukcją wdrożenia produkcyjnego.
 
+W trybie demo dodaj w **Ustawienia projektu → Właściwości skryptu** klucz `DEMO_PROFILE_SECRET` z losową wartością wygenerowaną przez `openssl rand -hex 32`. Zachowaj ten sam klucz między wdrożeniami, aby wcześniej wydane tokeny nadal działały. Przy aktualizacji profili demo zbuduj i wgraj razem frontend oraz backend, ponieważ przeglądarka przekazuje token do funkcji serwerowych.
+
 ## Status projektu i dalszy rozwój
+
+Decyzje dotyczące wersji Apps Script zapisujemy w [`docs/decisions/`](docs/decisions/).
 
 Repozytorium zawiera wersję Active Counter-+ opartą na Google Apps Script i Google Sheets, rozwijaną pierwotnie na potrzeby sklepów Decathlon.
 
