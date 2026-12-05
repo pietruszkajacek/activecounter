@@ -5,6 +5,7 @@
   "description": "",
   "scripts": {
     "test": "node --test",
+    "test:browser": "playwright test e2e",
     "glogin": "clasp login",
     "glogout": "clasp logout",
     "gcreate": "clasp create --title 'Active Counter' --rootDir ./apps-script",
@@ -27,6 +28,7 @@
     "@parcel/packager-raw-url": "^2.14.4",
     "@parcel/resolver-glob": "^2.14.4",
     "@parcel/transformer-webmanifest": "^2.14.4",
+    "@playwright/test": "^1.65.2",
     "@stylistic/eslint-plugin": "^4.2.0",
     "@types/google-apps-script": "^1.0.97",
     "@types/js-cookie": "^3.0.6",

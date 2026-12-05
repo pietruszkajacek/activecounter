@@ -6,6 +6,9 @@
 # parcel
 /.parcel-cache
 
+# Playwright
+/test-results/
+
 # apps-script
 /apps-script/*
 !/apps-script/appsscript.json

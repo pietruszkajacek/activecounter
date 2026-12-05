@@ -203,6 +203,10 @@ Komenda `npm run buildall` uruchamia oba procesy, a `clasp` służy do synchroni
 
 W trybie demo dodaj w **Ustawienia projektu → Właściwości skryptu** klucz `DEMO_PROFILE_SECRET` z losową wartością wygenerowaną przez `openssl rand -hex 32`. Zachowaj ten sam klucz między wdrożeniami, aby wcześniej wydane tokeny nadal działały. Przy aktualizacji profili demo zbuduj i wgraj razem frontend oraz backend, ponieważ przeglądarka przekazuje token do funkcji serwerowych.
 
+## Testy
+
+Testy backendu uruchomisz przez `npm test`. Do testów odzyskiwania synchronizacji w Chromium pobierz przeglądarkę raz poleceniem `npx playwright install --only-shell chromium`, a następnie uruchom `npm run test:browser`. Testy budują frontend lokalnie i używają atrap usług Google oraz Turnstile. Sprawdzają przerwanie wysyłki przed zapisem i utratę potwierdzenia po zapisie. Jeśli na Linuksie Chromium zgłosi brak bibliotek systemowych, możesz je zainstalować przez `npx playwright install-deps chromium`.
+
 ## Status projektu i dalszy rozwój
 
 Decyzje dotyczące wersji Apps Script zapisujemy w [`docs/decisions/`](docs/decisions/).

@@ -106,12 +106,12 @@ function CounterTab({ handleBtnSendLocalAccounts }: Props) {
           </BtnSendAccounts>
         </div>
         <div className="w-1/4 p-4">
-          <BtnIncDecAccounts onClick={handleBtnDecAccount}>
+          <BtnIncDecAccounts label="Usuń konto" onClick={handleBtnDecAccount}>
             <UserMinusIcon className="h-1/2 text-white" />
           </BtnIncDecAccounts>
         </div>
         <div className="w-1/4 p-4">
-          <BtnIncDecAccounts onClick={handleBtnIncAccount}>
+          <BtnIncDecAccounts label="Dodaj konto" onClick={handleBtnIncAccount}>
             <UserPlusIcon className="h-1/2 text-white" />
           </BtnIncDecAccounts>
         </div>

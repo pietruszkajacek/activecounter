@@ -31,6 +31,12 @@ const turnstileSecretKeyProperty = "TURNSTILE_SECRET_KEY";
 const expectedTurnstileAction = "sync-data";
 const demoDataRootProperty = "DEMO_DATA_ROOT";
 const demoGeneratorEnabledProperty = "DEMO_GENERATOR_ENABLED";
+const demoConsolidationWeights = new Map([
+  ["pok", 65],
+  ["dzs", 28],
+  ["ser", 6],
+  ["hos", 1],
+]);
 
 type TurnstileVerifyResponse = {
   success: boolean;
@@ -204,6 +210,15 @@ function finalizingUploadAccountsRequest(
   saveAccountsWithDuplicateChecking(getActiveUserEmail(demoProfileToken), JSON.parse(req), store, consolidation, "###");
 }
 
+function pickDemoConsolidation(totalWeight: number): Consolidation {
+  let draw = Math.floor(Math.random() * totalWeight);
+  for (const consolidation of consolidations) {
+    draw -= demoConsolidationWeights.get(consolidation.id) ?? 0;
+    if (draw < 0) return consolidation;
+  }
+  throw new Error("Nie udało się wylosować obszaru zdarzenia demo.");
+}
+
 function generateDemoAccounts_() {
   if (!APP_CONFIG.demoMode) return;
 
@@ -216,13 +231,17 @@ function generateDemoAccounts_() {
   }
 
   const demoStores = stores.filter(store => store.country === "PL" && /^\d{4}$/.test(store.nr));
+  const totalConsolidationWeight = consolidations.reduce(
+    (total, { id }) => total + (demoConsolidationWeights.get(id) ?? 0),
+    0
+  );
   const eventCount = Math.floor(Math.random() * 11);
   const latestSecond = Math.floor(Date.now() / 1000) * 1000;
 
   for (let index = 0; index < eventCount; index++) {
     const store = demoStores[Math.floor(Math.random() * demoStores.length)];
     const employeeNumber = Math.floor(Math.random() * 10) + 1;
-    const consolidation = consolidations[Math.floor(Math.random() * consolidations.length)];
+    const consolidation = pickDemoConsolidation(totalConsolidationWeight);
     const email = `demo-${String(employeeNumber).padStart(2, "0")}.pracownik@sklep-${store.nr}.invalid`;
     // Keep generated timestamps distinct even in sheets displaying seconds only.
     const time = new Date(latestSecond - (eventCount - 1 - index) * 1000).toISOString();
