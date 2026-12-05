@@ -7,10 +7,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const config = {
-  entry: "./src/main.ts",
+  entry: {
+    main: "./src/main.ts",
+    setup: "./src/setup.ts",
+  },
   output: {
     path: path.resolve(__dirname, "apps-script"),
-    filename: "main.js",
+    filename: "[name].js",
   },
   module: {
     rules: [

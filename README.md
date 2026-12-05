@@ -144,7 +144,7 @@ Przed modyfikacją arkusza serwer używa `LockService`. Przesyłane zdarzenia s�
 
 W miarę wzrostu wykorzystania aplikacji pierwotne podejście, polegające na odczycie i ponownym przeliczeniu statystyk ze wszystkich arkuszy jednostek, stało się zbyt kosztowne: aktualizacja potrafiła trwać **setki sekund**. Backend **aktualizuje agregaty przyrostowo**, a interfejs pobiera gotowe zestawienia.
 
-Funkcje serwerowe `makeStoresStatsData_()` i `makePerPersonStatsData_()` są przeznaczone do uruchamiania przez wyzwalacze czasowe Google Apps Script **co 5 minut**. Końcowy znak `_` blokuje wywołanie tych funkcji przez `google.script.run`. Jeśli lista w edytorze ich nie pokazuje, utwórz wyzwalacze programowo przez `ScriptApp.newTrigger(nazwaFunkcji).timeBased().everyMinutes(5).create()`. Tymczasowy instalator wymaga dodania zakresu `https://www.googleapis.com/auth/script.scriptapp` do istniejącej listy `oauthScopes` w manifeście `appsscript.json` i zatwierdzenia go przy uruchomieniu z edytora. Po sprawdzeniu pierwszych wykonań usuń stare wyzwalacze kierujące do nazw bez `_`. Przed opublikowaniem nowej wersji demo usuń tymczasową funkcję instalującą i dodany dla niej zakres OAuth.
+Funkcje serwerowe `makeStoresStatsData_()` i `makePerPersonStatsData_()` uruchamiają się przez wyzwalacze czasowe Google Apps Script **co 5 minut**. Instalator `installStatsTriggers_()` z pliku `src/setup.ts` tworzy brakujące wyzwalacze dla obu agregatorów i generatora `generateDemoAccounts_()`. Uruchom go z edytora Apps Script i zaakceptuj wymagany zakres OAuth `https://www.googleapis.com/auth/script.scriptapp` zadeklarowany w manifeście. Końcowy znak `_` blokuje wywołanie instalatora i wyzwalanych funkcji przez `google.script.run`. Jeśli projekt ma jeszcze wyzwalacze kierujące do dawnych nazw bez `_`, usuń je po sprawdzeniu nowych.
 
 Podczas aktualizacji funkcje przeglądają pliki jednostek w katalogu bieżącego roku i sprawdzają `file.getLastUpdated()`. **Szczegółowy odczyt arkusza** następuje tylko wtedy, gdy plik był modyfikowany w ciągu ostatnich **5 minut**. Nowe wyniki zastępują odpowiadające im wpisy w uprzednio przygotowanych zestawieniach; wyniki pozostałych jednostek są zachowywane. Dane sklepów i pracowników są przygotowywane osobno, dla ujęć dziennych, miesięcznych i rocznych.
 
@@ -186,7 +186,7 @@ Repozytorium zawiera dwa procesy budowania:
 ```bash
 npm install
 npm run build     # frontend -> apps-script/
-npm run buildwp   # kod GAS TypeScript -> apps-script/main.js
+npm run buildwp   # kod GAS TypeScript -> apps-script/main.js i apps-script/setup.js
 ```
 
 Komenda `npm run buildall` uruchamia oba procesy, a `clasp` służy do synchronizacji z projektem Google Apps Script. **Sam kod repozytorium nie wystarcza do uruchomienia kompletnego backendu**: potrzebne są odpowiednie uprawnienia Google Workspace, pliki arkuszy/szablonów, konfiguracja skryptu i wdrożenie aplikacji. Opis nie jest instrukcją wdrożenia produkcyjnego.

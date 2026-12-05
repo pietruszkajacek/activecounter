@@ -1592,3 +1592,25 @@ global.getPerPersonStatsData = getPerPersonStatsData;
 global.getUserUnitStatsData = getUserUnitStatsData;
 
 global.convertSheets = convertSheets;
+
+export type {
+  doGet,
+  saveLocalAccounts,
+  init,
+  getUnitTabStatsData,
+  getStoresTabStatsData,
+  getPerPersonTabStatsData,
+  getIndividualUnitStatsData,
+  finalizingUploadAccountsRequest,
+  getScriptURL,
+  getIndividualTabStatsData,
+  makeStoresStatsData_,
+  makePerPersonStatsData_,
+  generateDemoAccounts_,
+  getUserStatsData,
+  getStatsData,
+  getStoresStatsData,
+  getPerPersonStatsData,
+  getUserUnitStatsData,
+  convertSheets,
+};
