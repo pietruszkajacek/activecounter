@@ -8,7 +8,6 @@ import type { DataKeyIDB } from "@/interfaces/datakey-idb";
 
 import MainPage from "./main-page";
 import SplashScreen from "./splash-screen";
-import MultiTabsBrowserScreen from "./multi-tabs-browser-screen";
 
 import AccountsProviders from "./components/accounts-providers";
 import StatsDataProviders from "./components/stats-data-providers ";
@@ -17,8 +16,6 @@ import SettingsDialogModalProvider from "./components/settings-dialog-modal-prov
 
 import SettingsDialogModal from "./components/settings-dialog-modal";
 import { default as Alert } from "./components/modal-dialog";
-
-import useOnlyOneAppTab from "./hooks/useOnlyOneAppTab";
 
 import { get, set, update } from "idb-keyval";
 import { googleScriptRun } from "./lib/api";
@@ -59,7 +56,6 @@ type AlertProperties = {
 function App() {
   const [initData, setInitData] = useState<InitData | undefined>(undefined);
   const [textInfo, setTextInfo] = useState<string>("");
-  const isOriginal = useOnlyOneAppTab();
   const [isSettingsDialogModalOpen, setIsSettingsDialogModalOpen] =
     useState(false);
 
@@ -110,28 +106,27 @@ function App() {
                 if (key) {
                   if (key.needToVerifyData) {
                     google.script.run
-                      .withSuccessHandler(() => {
+                      .withSuccessHandler((savedTimes: number[]) => {
                         if (isMounted()) {
-                          update<DataKeyIDB>(response.userID, () => {
-                            return {
-                              accounts: [],
-                              store: key.store,
-                              needToVerifyData: false,
-                              consolidation: key.consolidation ? key.consolidation : response.consolidation
-                            };
+                          const confirmed = new Set(savedTimes);
+                          const accounts = key.accounts.filter(({ time }) => !confirmed.has(Date.parse(time)));
+                          set(response.userID, {
+                            ...key,
+                            accounts,
+                            needToVerifyData: false,
                           })
                             .then(() => {
-                              setLocalAccounts([]);
+                              if (!isMounted()) return;
+                              setLocalAccounts(accounts);
                               setInitData({
                                 ...response,
                                 storeID: key.store.nr,
                                 storeName: key.store.name,
                                 country: key.store.country,
-                                consolidation: key.consolidation
+                                consolidation: key.consolidation ?? response.consolidation,
                               });
                             })
                             .catch(() => {
-                              // Cleaning local data after finalizing uploads accounts request failed...
                               setAlertProperties({
                                 ...alertProperties,
                                 notification:
@@ -150,10 +145,9 @@ function App() {
                           setIsAlertOpen(true);
                         }
                       })
-                      .finalizingUploadAccountsRequest(
+                      .getSavedAccountTimes(
                         JSON.stringify(key.accounts),
                         key.store,
-                        key.consolidation,
                         response.demoProfileToken
                       );
 
@@ -245,11 +239,10 @@ function App() {
         closeModal={closeAlert}
         {...alertProperties}
       />
-      {!isOriginal && <MultiTabsBrowserScreen />}
-      {isOriginal && !initData && (
+      {!initData && (
         <SplashScreen version={version} build={build} text={textInfo} />
       )}
-      {isOriginal && initData && (
+      {initData && (
         <InitDataProvider initData={initData} setInitData={setInitData}>
           <AccountsProviders
             localAccounts={localAccounts}

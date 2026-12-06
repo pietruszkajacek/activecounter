@@ -27,11 +27,11 @@ function installBrowserStubs() {
   function runner(success, failure) {
     async function invoke(method, args) {
       try {
-        const result = await window.callAppsScript(method, args);
+        const { result, dropResponse } = await window.callAppsScript(method, args);
 
         // Leave the initial upload pending until the page reloads.
-        if (method === "saveLocalAccounts") return;
-        if (method === "finalizingUploadAccountsRequest") {
+        if (dropResponse) return;
+        if (method === "getSavedAccountTimes") {
           window.acknowledgeRecovery = () => success(result);
           return;
         }
@@ -47,14 +47,14 @@ function installBrowserStubs() {
       init: (...args) => invoke("init", args),
       getIndividualTabStatsData: (...args) => invoke("getIndividualTabStatsData", args),
       saveLocalAccounts: (...args) => invoke("saveLocalAccounts", args),
-      finalizingUploadAccountsRequest: (...args) => invoke("finalizingUploadAccountsRequest", args),
+      getSavedAccountTimes: (...args) => invoke("getSavedAccountTimes", args),
     };
   }
 
   window.google = { script: { run: runner() } };
   window.turnstile = {
     render(_container, options) {
-      queueMicrotask(() => options.callback("test-turnstile-token"));
+      queueMicrotask(() => options.callback(crypto.randomUUID()));
       return "test-widget";
     },
     remove() {},
@@ -81,9 +81,10 @@ function readGuestBuffer(page, guestID) {
   }, guestID);
 }
 
-async function verifyUploadRecovery(page, { writeBeforeDisconnect }) {
+async function verifyUploadRecovery(page, writtenBeforeDisconnect) {
   const { api, state } = createBackend({ demoMode: true });
   const requests = [];
+  let firstSave = true;
   let guest;
 
   await page.route("**/*", (route) => route.request().url() === appUrl
@@ -91,11 +92,19 @@ async function verifyUploadRecovery(page, { writeBeforeDisconnect }) {
     : route.abort());
   await page.exposeFunction("callAppsScript", (method, args) => {
     requests.push({ method, args });
-    if (method === "saveLocalAccounts" && !writeBeforeDisconnect) return;
+    if (method === "saveLocalAccounts" && firstSave) {
+      firstSave = false;
+      if (writtenBeforeDisconnect > 0) {
+        const [request, ...otherArgs] = args;
+        const saved = JSON.parse(request).slice(0, writtenBeforeDisconnect);
+        api.saveLocalAccounts(JSON.stringify(saved), ...otherArgs);
+      }
+      return { dropResponse: true };
+    }
 
     const result = api[method](...args);
     if (method === "init") guest ??= result;
-    return result;
+    return { result };
   });
   await page.addInitScript(installBrowserStubs);
   page.on("dialog", dialog => dialog.accept());
@@ -106,6 +115,8 @@ async function verifyUploadRecovery(page, { writeBeforeDisconnect }) {
   const firstTime = new Date();
   await page.clock.setFixedTime(firstTime);
   await addAccount.click();
+  await expect.poll(async () => (await readGuestBuffer(page, guest.userID)).accounts)
+    .toEqual([{ time: firstTime.toISOString() }]);
   await page.clock.setFixedTime(new Date(firstTime.getTime() + 1000));
   await addAccount.click();
   await expect.poll(async () => (await readGuestBuffer(page, guest.userID)).accounts.length).toBe(2);
@@ -115,7 +126,7 @@ async function verifyUploadRecovery(page, { writeBeforeDisconnect }) {
   await page.getByRole("radio", { name: "POK" }).click();
   await page.getByRole("button", { name: "Wyślij", exact: true }).click();
   await expect.poll(() => requests.filter(({ method }) => method === "saveLocalAccounts").length).toBe(1);
-  expect(state.events).toHaveLength(writeBeforeDisconnect ? 2 : 0);
+  expect(state.events).toHaveLength(writtenBeforeDisconnect);
   const pending = await readGuestBuffer(page, guest.userID);
   expect(pending.needToVerifyData).toBe(true);
   expect(pending.accounts).toHaveLength(2);
@@ -124,18 +135,40 @@ async function verifyUploadRecovery(page, { writeBeforeDisconnect }) {
   await page.waitForFunction(() => typeof window.acknowledgeRecovery === "function");
 
   const saves = requests.filter(({ method }) => method === "saveLocalAccounts");
-  const recoveries = requests.filter(({ method }) => method === "finalizingUploadAccountsRequest");
+  const recoveries = requests.filter(({ method }) => method === "getSavedAccountTimes");
   expect(saves).toHaveLength(1);
   expect(recoveries).toEqual([{
-    method: "finalizingUploadAccountsRequest",
-    args: [saves[0].args[0], pending.store, pending.consolidation, guest.demoProfileToken],
+    method: "getSavedAccountTimes",
+    args: [saves[0].args[0], pending.store, guest.demoProfileToken],
   }]);
+  expect(state.events).toHaveLength(writtenBeforeDisconnect);
+  expect(state.turnstileTokens).toEqual(writtenBeforeDisconnect > 0 ? [saves[0].args[3]] : []);
+  expect(await readGuestBuffer(page, guest.userID)).toEqual(pending);
+
+  const remainingAccounts = pending.accounts.slice(writtenBeforeDisconnect);
+  await page.evaluate(() => window.acknowledgeRecovery());
+  await expect.poll(() => readGuestBuffer(page, guest.userID)).toMatchObject({
+    accounts: remainingAccounts,
+    needToVerifyData: false,
+  });
+
+  if (remainingAccounts.length > 0) {
+    await synchronize.click();
+    await page.getByRole("button", { name: "Wyślij", exact: true }).click();
+    await expect(page.getByText("Dane zostały pomyślnie zapisane.")).toBeVisible();
+    await page.getByRole("button", { name: "Mamy to!" }).click();
+
+    const uploads = requests.filter(({ method }) => method === "saveLocalAccounts");
+    expect(uploads).toHaveLength(2);
+    const [retryBatch, , , retryToken] = uploads[1].args;
+    expect(JSON.parse(retryBatch)).toEqual(remainingAccounts);
+    expect(retryToken).not.toBe(saves[0].args[3]);
+    expect(state.turnstileTokens.at(-1)).toBe(retryToken);
+  }
+
   expect(state.events.map(([email, time]) => ({ email, time: time.toISOString() }))).toEqual(
     pending.accounts.map(({ time }) => ({ email: guest.email, time })),
   );
-  expect(await readGuestBuffer(page, guest.userID)).toEqual(pending);
-
-  await page.evaluate(() => window.acknowledgeRecovery());
   await expect.poll(() => readGuestBuffer(page, guest.userID)).toMatchObject({
     accounts: [],
     needToVerifyData: false,
@@ -143,10 +176,52 @@ async function verifyUploadRecovery(page, { writeBeforeDisconnect }) {
   await expect(synchronize).toBeDisabled();
 }
 
-test("recovers an upload interrupted before its events were written", async ({ page }) => {
-  await verifyUploadRecovery(page, { writeBeforeDisconnect: false });
+test("keeps an unwritten batch for a new upload protected by Turnstile", async ({ page }) => {
+  await verifyUploadRecovery(page, 0);
 });
 
-test("recovers an upload whose response was lost without writing the events twice", async ({ page }) => {
-  await verifyUploadRecovery(page, { writeBeforeDisconnect: true });
+test("confirms saved events and retries only the missing part of the batch", async ({ page }) => {
+  await verifyUploadRecovery(page, 1);
+});
+
+test("confirms a completed upload whose response was lost", async ({ page }) => {
+  await verifyUploadRecovery(page, 2);
+});
+
+test("only the tab holding the browser lock can initialize the app", async ({ context }) => {
+  const { api } = createBackend({ demoMode: true });
+  const googleAppsScriptUrl = "http://apps-script.localhost/";
+  const requests = [];
+
+  await context.route("**/*", route => {
+    const url = route.request().url();
+    if (url === googleAppsScriptUrl) {
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<iframe sandbox="allow-scripts allow-same-origin" src="${appUrl}" style="width: 100%; height: 95vh"></iframe>`,
+      });
+    }
+    if (url === appUrl) return route.fulfill({ path: join(buildDirectory, "index.html") });
+    return route.abort();
+  });
+  await context.exposeBinding("callAppsScript", ({ page }, method, args) => {
+    requests.push({ page, method });
+    return { result: api[method](...args) };
+  });
+  await context.addInitScript(installBrowserStubs);
+
+  const activeTab = await context.newPage();
+  await activeTab.goto(googleAppsScriptUrl);
+  await expect(activeTab.frameLocator("iframe").getByRole("dialog", { name: "Ustawienia..." })).toBeVisible();
+
+  const nextTab = await context.newPage();
+  await nextTab.goto(googleAppsScriptUrl);
+  const nextApp = nextTab.frameLocator("iframe");
+  await expect(nextApp.getByText("APLIKACJA DZIAŁA JUŻ W INNEJ KARCIE")).toBeVisible();
+  expect(requests.filter(({ page }) => page === nextTab)).toEqual([]);
+
+  await activeTab.close();
+  await nextTab.reload();
+  await expect(nextApp.getByRole("button", { name: "Dodaj konto" })).toBeVisible();
+  expect(requests.filter(({ page, method }) => page === nextTab && method === "init")).toHaveLength(1);
 });

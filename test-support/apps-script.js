@@ -26,17 +26,16 @@ export function createBackend({
   failLock = false,
   demoMode = false,
   demoGeneratorEnabled = false,
+  missingDatabase = null,
+  rejectTurnstile = false,
   random = Math.random,
 } = {}) {
-  const state = { locked: false, releases: 0, employees: [], events: [] };
+  const state = { locked: false, releases: 0, employees: [], events: [], turnstileTokens: [] };
   let pendingEmployee;
   const countEvents = address => state.events.filter(row => row[0] === address).length;
 
   const summary = {
-    getLastRow() {
-      if (!demoMode) assert.equal(state.locked, true);
-      return 2 + state.employees.length;
-    },
+    getLastRow: () => 2 + state.employees.length,
     getRange: () => ({ getValues: () => state.employees.map(address => [address, countEvents(address)]) }),
     appendRow(row) {
       assert.equal(state.locked, true);
@@ -45,9 +44,10 @@ export function createBackend({
   };
   const monthly = {
     getLastRow: () => 1 + state.events.length,
-    getRange: () => ({
-      getDisplayValues: () => state.events.map(([address, time]) => [address, time.toISOString()]),
-      getValues: () => state.employees.map(address => [address, countEvents(address)]),
+    getRange: (start, column, rowCount) => ({
+      getValues: () => column === 1
+        ? state.events.slice(start - 2, start - 2 + rowCount).map(([address, time]) => [address, time])
+        : state.employees.map(address => [address, countEvents(address)]),
       setValues(rows) {
         assert.equal(state.locked, true);
         if (failFirstWrite) {
@@ -60,7 +60,7 @@ export function createBackend({
   };
   const yearFolder = {
     getFilesByName: () => ({
-      hasNext: () => true,
+      hasNext: () => missingDatabase !== "store",
       next: () => ({ getId: () => "test-spreadsheet" }),
     }),
   };
@@ -68,7 +68,7 @@ export function createBackend({
     getFoldersByName() {
       assert.equal(state.locked, true);
       if (failDrive) throw new Error("Drive lookup failed");
-      return { hasNext: () => true, next: () => yearFolder };
+      return { hasNext: () => missingDatabase !== "year", next: () => yearFolder };
     },
   };
 
@@ -119,10 +119,15 @@ export function createBackend({
     } } },
     PropertiesService: propertiesService,
     Logger: { log() {} },
-    UrlFetchApp: { fetch: () => ({
-      getResponseCode: () => 200,
-      getContentText: () => JSON.stringify({ success: true, action: "sync-data" }),
-    }) },
+    UrlFetchApp: {
+      fetch(_url, { payload }) {
+        state.turnstileTokens.push(payload.response);
+        return {
+          getResponseCode: () => 200,
+          getContentText: () => JSON.stringify({ success: !rejectTurnstile, action: "sync-data" }),
+        };
+      },
+    },
     LockService: {
       getScriptLock: () => ({
         waitLock() {
@@ -157,6 +162,6 @@ export function createBackend({
   return {
     state,
     api: global,
-    upload: () => global.finalizingUploadAccountsRequest(request, store, null),
+    upload: () => global.saveLocalAccounts(request, store, null, "turnstile-token"),
   };
 }

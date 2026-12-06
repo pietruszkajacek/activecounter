@@ -9,7 +9,7 @@ declare global {
   var getStoresTabStatsData: typeof Backend.getStoresTabStatsData;
   var getPerPersonTabStatsData: typeof Backend.getPerPersonTabStatsData;
   var getIndividualUnitStatsData: typeof Backend.getIndividualUnitStatsData;
-  var finalizingUploadAccountsRequest: typeof Backend.finalizingUploadAccountsRequest;
+  var getSavedAccountTimes: typeof Backend.getSavedAccountTimes;
   var getScriptURL: typeof Backend.getScriptURL;
   var getIndividualTabStatsData: typeof Backend.getIndividualTabStatsData;
 

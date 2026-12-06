@@ -23,9 +23,9 @@ niewysłanych zdarzeń w tej samej przeglądarce.
 3. Przy ponownym wejściu, wysyłce, odzyskiwaniu wysyłki i odczycie statystyk
    indywidualnych serwer sprawdza podpis tokenu i ustala z niego tożsamość
    gościa. Klucz podpisujący `DEMO_PROFILE_SECRET` jest właściwością skryptu.
-4. Jeśli dwie karty jednocześnie otrzymają różne tokeny przy pierwszym wejściu,
-   transakcja IndexedDB zachowuje pierwszy zapisany token. Karta, która
-   otrzymała inny token, ponownie pobiera dane zapisanego profilu.
+4. Przed inicjalizacją przeglądarka przyznaje blokadę Web Locks jednej karcie
+   korzystającej z danego obszaru danych. Kolejna karta wyświetla komunikat
+   o otwartej aplikacji. Po zamknięciu pierwszej karty można odświeżyć drugą.
 5. Tryb firmowy nadal używa tożsamości z sesji Google i przypisania jednostki
    z People API. Generator demo korzysta z osobnych fikcyjnych pracowników.
 
@@ -39,7 +39,8 @@ niewysłanych zdarzeń w tej samej przeglądarce.
 - Nowe wdrożenie odczytuje zdarzenia oczekujące z IndexedDB. Zrezygnowaliśmy
   z importu zdarzeń ze starszej wersji, która zapisywała je w `localStorage`.
 - Zmiana klucza podpisującego unieważnia wydane wcześniej tokeny.
-- Transakcja rozstrzyga wybór profilu. Wyłączność automatycznego ponowienia
-  wysyłki między kartami pozostaje osobnym zadaniem.
+- Po przerwaniu wysyłki aplikacja sprawdza istniejące zdarzenia w arkuszu.
+  Zdarzenia, których brakuje, pozostają w buforze do ponownej ręcznej wysyłki
+  z nową weryfikacją Turnstile.
 - Testy lokalne obejmują powrót do tego samego profilu, rozdzielenie wyników
   gości i odrzucenie nieważnego tokenu.

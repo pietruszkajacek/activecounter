@@ -107,6 +107,30 @@ function prepareDataItemsYearMonth(data: [string, Date][]) {
   return tab;
 }
 
+function findUnsavedAccountItems(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  userEmail: string,
+  accounts: [string, Date][],
+  lastRow = sheet.getLastRow()
+): [string, Date][] {
+  const bufferSize = 100;
+  let unsaved = accounts;
+
+  for (let end = lastRow; end >= 2 && unsaved.length > 0; end -= bufferSize) {
+    const start = Math.max(2, end - bufferSize + 1);
+    const rows = sheet.getRange(start, 1, end - start + 1, 2).getValues() as [string, unknown][];
+    const savedTimes = new Set<number>();
+    for (const [email, time] of rows) {
+      if (email === userEmail && (typeof time === "string" || time instanceof Date)) {
+        savedTimes.add(new Date(time).getTime());
+      }
+    }
+    unsaved = unsaved.filter(([, time]) => !savedTimes.has(time.getTime()));
+  }
+
+  return unsaved;
+}
+
 function saveAccountsWithDuplicateChecking(
   userEmail: string,
   events: {time: string}[],
@@ -139,7 +163,6 @@ function saveAccountsWithDuplicateChecking(
       // TODO: if sheet don't exist then create them...
     }
 
-    const sizeBuffData = 100;
     const lock = LockService.getScriptLock();
     // Waits for up to 30 seconds for other processes to finish.
     lock.waitLock(30000);
@@ -150,40 +173,10 @@ function saveAccountsWithDuplicateChecking(
       }
 
       const lastRow = ms.getLastRow();
-      let end = lastRow;
+      const unsaved = findUnsavedAccountItems(ms, userEmail, tab[i], lastRow);
 
-      // Check for duplicate accounts
-      while (end >= 2) {
-        const start = end - sizeBuffData >= 2 ? end - sizeBuffData + 1 : 2;
-        const data = ms
-          .getRange(
-            start,
-            1,
-            start + sizeBuffData - 1 <= end ? sizeBuffData : end - 1,
-            2
-          )
-          .getDisplayValues() as [string, string][];
-
-        tab[i] = tab[i].filter((item) => {
-          let result = true;
-          for (const idata of data) {
-            if (
-              idata[0] === item[0] &&
-              new Date(idata[1]).toISOString() === item[1].toISOString()
-            ) {
-              result = false;
-              break;
-            }
-          }
-          return result;
-        });
-
-        if (end - sizeBuffData < 2) break;
-        else end = end - sizeBuffData;
-      }
-
-      if (tab[i].length > 0) {
-        const exTab = tab[i].map((item: [string, Date]) => {
+      if (unsaved.length > 0) {
+        const exTab = unsaved.map((item: [string, Date]) => {
           return [
             item[0],
             item[1],
@@ -204,10 +197,29 @@ function saveAccountsWithDuplicateChecking(
   }
 }
 
-function finalizingUploadAccountsRequest(
-  req: string, store: StoreIdb, consolidation: Consolidation | null, demoProfileToken: string | null = null
-) {
-  saveAccountsWithDuplicateChecking(getActiveUserEmail(demoProfileToken), JSON.parse(req), store, consolidation, "###");
+function getSavedAccountTimes(
+  req: string, store: StoreIdb, demoProfileToken: string | null = null
+): number[] {
+  const email = getActiveUserEmail(demoProfileToken);
+  const batches = prepareDataItemsYearMonth(validatePrepareDataItems(email, JSON.parse(req)));
+  const dataRoot = getDataRoot();
+  const savedTimes: number[] = [];
+
+  for (const batch of batches) {
+    const firstDate = batch[0][1];
+    const { id } = getDatabaseFileID2(dataRoot, store, firstDate.getFullYear(), false);
+    if (id === null) continue;
+
+    const sheet = SpreadsheetApp.openById(id).getSheetByName(monthNames[firstDate.getMonth()]);
+    if (sheet === null) throw new Error("Nie znaleziono skoroszytu...");
+
+    const unsavedTimes = new Set(findUnsavedAccountItems(sheet, email, batch).map(([, time]) => time.getTime()));
+    for (const [, time] of batch) {
+      if (!unsavedTimes.has(time.getTime())) savedTimes.push(time.getTime());
+    }
+  }
+
+  return savedTimes;
 }
 
 function pickDemoConsolidation(totalWeight: number): Consolidation {
@@ -398,7 +410,8 @@ type DBFileIDInfo = {
 function getDatabaseFileID2(
   rootDir: string,
   store: StoreIdb,
-  year: number
+  year: number,
+  createIfMissing = true
 ): DBFileIDInfo {
   const result: DBFileIDInfo = {
     id: null,
@@ -429,14 +442,14 @@ function getDatabaseFileID2(
           );
           if (fileList.hasNext()) {
             result.id = fileList.next().getId();
-          } else {
+          } else if (createIfMissing) {
             // copy template database files from file template
             const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
             result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, yearFolder).getId();
             result.genNewFile = true;
           }
         }
-      } else {
+      } else if (createIfMissing) {
         // create current year folder and copy database file if it doesn't exist
         const createdYearFolder = rootDACFolder.createFolder(year.toString());
         const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
@@ -1596,7 +1609,7 @@ global.getIndividualUnitStatsData = getIndividualUnitStatsData;
 global.getUnitTabStatsData = getUnitTabStatsData;
 global.getStoresTabStatsData = getStoresTabStatsData;
 global.getPerPersonTabStatsData = getPerPersonTabStatsData;
-global.finalizingUploadAccountsRequest = finalizingUploadAccountsRequest;
+global.getSavedAccountTimes = getSavedAccountTimes;
 global.getScriptURL = getScriptURL;
 global.getIndividualTabStatsData = getIndividualTabStatsData;
 
@@ -1620,7 +1633,7 @@ export type {
   getStoresTabStatsData,
   getPerPersonTabStatsData,
   getIndividualUnitStatsData,
-  finalizingUploadAccountsRequest,
+  getSavedAccountTimes,
   getScriptURL,
   getIndividualTabStatsData,
   makeStoresStatsData_,
