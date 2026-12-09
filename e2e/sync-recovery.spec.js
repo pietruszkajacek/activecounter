@@ -27,17 +27,25 @@ function installBrowserStubs() {
   function runner(success, failure) {
     async function invoke(method, args) {
       try {
-        const { result, dropResponse } = await window.callAppsScript(method, args);
+        const { result, dropResponse, holdResponse, scriptError } = await window.callAppsScript(method, args);
 
         // Leave the initial upload pending until the page reloads.
         if (dropResponse) return;
+        if (holdResponse) {
+          window.deliverHeldResponse = () => scriptError ? failure(scriptError) : success(result);
+          return;
+        }
+        if (scriptError) {
+          failure(scriptError);
+          return;
+        }
         if (method === "getSavedAccountTimes") {
           window.acknowledgeRecovery = () => success(result);
           return;
         }
         success(result);
       } catch (error) {
-        failure(error);
+        failure({ name: "ScriptError", message: error.message });
       }
     }
 
@@ -45,7 +53,10 @@ function installBrowserStubs() {
       withSuccessHandler: callback => runner(callback, failure),
       withFailureHandler: callback => runner(success, callback),
       init: (...args) => invoke("init", args),
+      getScriptURL: (...args) => invoke("getScriptURL", args),
       getIndividualTabStatsData: (...args) => invoke("getIndividualTabStatsData", args),
+      getIndividualUnitStatsData: (...args) => invoke("getIndividualUnitStatsData", args),
+      getUnitTabStatsData: (...args) => invoke("getUnitTabStatsData", args),
       saveLocalAccounts: (...args) => invoke("saveLocalAccounts", args),
       getSavedAccountTimes: (...args) => invoke("getSavedAccountTimes", args),
     };
@@ -224,4 +235,171 @@ test("only the tab holding the browser lock can initialize the app", async ({ co
   await nextTab.reload();
   await expect(nextApp.getByRole("button", { name: "Dodaj konto" })).toBeVisible();
   expect(requests.filter(({ page, method }) => page === nextTab && method === "init")).toHaveLength(1);
+});
+
+const missingTemplateOptions = {
+  demoMode: true,
+  demoDataRoot: "ActiveCounterDemoTest",
+  missingDatabase: "year",
+  missingTemplate: true,
+};
+const missingTemplateMessage = "Brak szablonu pliku sklepu „0000 consotemplate” w katalogu „ActiveCounterDemoTest”.";
+const blockedStoreDialogTitle = "Nie udało się przygotować danych sklepu";
+
+for (const lateResponse of ["statistics", "a missing template error"]) {
+  test(`ignores ${lateResponse} from the previous store after a change of store`, async ({ page }) => {
+    const { api } = createBackend({ demoMode: true });
+    const previousStats = { day: 12, month: Array(12).fill(0), year: 12 };
+    const currentStats = { day: 7, month: Array(12).fill(0), year: 7 };
+
+    await page.route("**/*", route => route.request().url() === appUrl
+      ? route.fulfill({ path: join(buildDirectory, "index.html") })
+      : route.abort());
+    await page.exposeFunction("callAppsScript", (method, args) => {
+      if (method === "getIndividualTabStatsData") {
+        if (args[0].nr !== "0001") return { result: currentStats };
+        return lateResponse === "statistics"
+          ? { result: previousStats, holdResponse: true }
+          : { scriptError: { name: "ScriptError", message: missingTemplateMessage }, holdResponse: true };
+      }
+      const result = api[method](...args);
+      if (method === "getIndividualUnitStatsData") return { result: { ...result, userData: currentStats } };
+      return { result };
+    });
+    await page.addInitScript(installBrowserStubs);
+    await page.goto(appUrl);
+
+    const settings = page.getByRole("dialog", { name: "Ustawienia..." });
+    await settings.getByRole("button", { name: "Anuluj" }).click();
+    await page.waitForFunction(() => typeof window.deliverHeldResponse === "function");
+    await page.getByRole("button", { name: "Open user menu" }).click();
+    await page.getByRole("menuitem", { name: "Ustawienia..." }).click();
+    await settings.getByRole("button", { name: "0001 - Sklep 001" }).click();
+    await page.getByRole("option", { name: "0002 - Sklep 002" }).click();
+    await settings.getByRole("button", { name: "Zapisz" }).click();
+
+    await expect(page.getByRole("tab", { name: "Stat. Sklep 002" })).toBeVisible();
+    const yearTotal = page.getByText("Założone aplikacje (rok)", { exact: true }).locator("..").locator("dd");
+    await expect(yearTotal).toHaveText("7");
+
+    await page.evaluate(() => new Promise(resolve => {
+      window.deliverHeldResponse();
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }));
+
+    await expect(yearTotal).toHaveText("7");
+    await expect(page.getByRole("dialog", { name: blockedStoreDialogTitle })).toHaveCount(0);
+  });
+}
+
+test("blocks the app until it is refreshed when the active store needs a missing template", async ({ page }) => {
+  const { api: unavailableStoreApi } = createBackend(missingTemplateOptions);
+  const { api } = createBackend({ demoMode: true });
+  const googleAppsScriptUrl = "http://apps-script.localhost/";
+  const errors = [];
+  let templateRestored = false;
+
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.route("**/*", route => {
+    const url = route.request().url();
+    if (url === googleAppsScriptUrl) {
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<iframe sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation" src="${appUrl}" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>`,
+      });
+    }
+    if (url === appUrl) return route.fulfill({ path: join(buildDirectory, "index.html") });
+    return route.abort();
+  });
+  await page.exposeFunction("callAppsScript", (method, args) => {
+    if (method === "getScriptURL") return { result: googleAppsScriptUrl };
+    const activeApi = templateRestored ? api : unavailableStoreApi;
+    return { result: activeApi[method](...args) };
+  });
+  await page.addInitScript(installBrowserStubs);
+  await page.goto(googleAppsScriptUrl);
+
+  const app = page.frameLocator("iframe");
+  const dialog = app.getByRole("dialog", { name: blockedStoreDialogTitle });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button")).toHaveText("Odśwież");
+  await expect(app.getByText(missingTemplateMessage)).toHaveCount(0);
+  await expect.poll(() => errors).toContain(missingTemplateMessage);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(10, 10);
+  await expect(dialog).toBeVisible();
+  await expect(app.getByText("Stat. Sklep 001", { exact: true })).toBeVisible();
+  await expect(app.locator("#app")).toHaveJSProperty("inert", true);
+  await expect(app.getByRole("dialog", { name: "Ustawienia..." })).toHaveCount(0);
+  await expect(app.getByRole("tab", { name: "Stat. Sklep 001" })).toHaveCount(0);
+
+  templateRestored = true;
+  await dialog.getByRole("button", { name: "Odśwież" }).click();
+  await expect(app.getByRole("button", { name: "Dodaj konto" })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("shows a missing template during a change of store and during synchronization", async ({ page }) => {
+  const { api, state } = createBackend(missingTemplateOptions);
+  const { api: initialApi } = createBackend({ demoMode: true });
+  const calls = [];
+  let activeApi = initialApi;
+  let guest;
+
+  await page.route("**/*", route => route.request().url() === appUrl
+    ? route.fulfill({ path: join(buildDirectory, "index.html") })
+    : route.abort());
+  await page.exposeFunction("callAppsScript", (method, args) => {
+    calls.push(method);
+    if (method === "getScriptURL") return { result: appUrl };
+    try {
+      const result = activeApi[method](...args);
+      if (method === "init") guest = result;
+      return { result };
+    } catch (error) {
+      const details = `Error: ${error.message}`;
+      return { scriptError: method === "getIndividualUnitStatsData" ? { name: "Error", message: details } : details };
+    }
+  });
+  await page.addInitScript(installBrowserStubs);
+  await page.goto(appUrl);
+
+  const settings = page.getByRole("dialog", { name: "Ustawienia..." });
+  await settings.getByRole("button", { name: "Anuluj" }).click();
+  await expect.poll(() => calls.includes("getIndividualTabStatsData")).toBe(true);
+  activeApi = api;
+
+  await page.getByRole("button", { name: "Open user menu" }).click();
+  await page.getByRole("menuitem", { name: "Ustawienia..." }).click();
+  await settings.getByRole("button", { name: "0001 - Sklep 001" }).click();
+  await page.getByRole("option", { name: "0002 - Sklep 002" }).click();
+  await settings.getByRole("button", { name: "Zapisz" }).click();
+  await expect(settings.getByText("Nie udało się przygotować danych wybranego sklepu.")).toBeVisible();
+  await expect(settings.getByRole("button", { name: "0002 - Sklep 002", exact: true })).toBeDisabled();
+  await settings.getByRole("button", { name: "Zamknij" }).click();
+  await expect(page.getByRole("tab", { name: "Stat. Sklep 001" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Dodaj konto" }).click();
+  await page.getByRole("button", { name: "Synchronizuj dane", exact: true }).click();
+  await page.getByRole("radio", { name: "POK" }).click();
+  await page.getByRole("button", { name: "Wyślij", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: blockedStoreDialogTitle });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Synchronizuj dane..." })).toHaveCount(0);
+
+  const buffer = await readGuestBuffer(page, guest.userID);
+  expect(buffer.store.nr).toBe("0001");
+  expect(buffer.accounts).toHaveLength(1);
+  expect(buffer.needToVerifyData).toBe(true);
+  expect(state.createdFolders).toEqual([]);
+  expect(state.events).toEqual([]);
+
+  activeApi = initialApi;
+  await dialog.getByRole("button", { name: "Odśwież" }).click();
+  await page.waitForFunction(() => typeof window.acknowledgeRecovery === "function");
+  await page.evaluate(() => window.acknowledgeRecovery());
+  await expect(page.getByRole("button", { name: "Synchronizuj dane", exact: true })).toBeEnabled();
+  await expect.poll(() => readGuestBuffer(page, guest.userID)).toEqual({ ...buffer, needToVerifyData: false });
 });

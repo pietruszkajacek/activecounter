@@ -5,6 +5,7 @@ import {
   monthlySummarySheetName,
   rootDir,
   templateDatabaseFile,
+  missingStoreTemplateError,
   consolidations,
   monthlySummaryGroupsSheetName,
   APP_CONFIG
@@ -413,61 +414,49 @@ function getDatabaseFileID2(
   year: number,
   createIfMissing = true
 ): DBFileIDInfo {
-  const result: DBFileIDInfo = {
+  const missingFile: DBFileIDInfo = {
     id: null,
     genNewFile: false,
   };
 
-  if (store.nr === "" || store.country !== "PL") return result;
+  if (store.nr === "" || store.country !== "PL") return missingFile;
 
-  let folderList = DriveApp.getFoldersByName(rootDir);
-  if (folderList.hasNext()) {
-    const rootDACFolder = folderList.next(); // root dir
+  const rootFolders = DriveApp.getFoldersByName(rootDir);
+  if (!rootFolders.hasNext()) return missingFile;
 
-    // Gets a script lock before modifying a shared resource.
-    const lock = LockService.getScriptLock();
-    // Waits for up to 30 seconds for other processes to finish.
-    lock.waitLock(30000);
+  const rootFolder = rootFolders.next();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
 
-    try {
-      folderList = rootDACFolder.getFoldersByName(year.toString());
-      if (folderList.hasNext()) {
-        const yearFolder = folderList.next(); // Year folder
-        const fileList = yearFolder.getFilesByName(`${store.nr} / ${year}`);
-        if (fileList.hasNext()) {
-          result.id = fileList.next().getId();
-        } else {
-          const fileList = yearFolder.getFilesByName(
-            `${store.nr}`
-          );
-          if (fileList.hasNext()) {
-            result.id = fileList.next().getId();
-          } else if (createIfMissing) {
-            // copy template database files from file template
-            const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
-            result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, yearFolder).getId();
-            result.genNewFile = true;
-          }
-        }
-      } else if (createIfMissing) {
-        // create current year folder and copy database file if it doesn't exist
-        const createdYearFolder = rootDACFolder.createFolder(year.toString());
-        const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
-        result.id = fileList.next().makeCopy(`${store.nr} / ${year}`, createdYearFolder).getId();
-        result.genNewFile = true;
+  try {
+    const yearName = year.toString();
+    const fileName = `${store.nr} / ${year}`;
+    const yearFolders = rootFolder.getFoldersByName(yearName);
+    const yearFolder = yearFolders.hasNext() ? yearFolders.next() : null;
+
+    if (yearFolder) {
+      const currentFiles = yearFolder.getFilesByName(fileName);
+      if (currentFiles.hasNext()) {
+        return { id: currentFiles.next().getId(), genNewFile: false };
       }
-    } finally {
-      lock.releaseLock();
+      const legacyFiles = yearFolder.getFilesByName(store.nr);
+      if (legacyFiles.hasNext()) {
+        return { id: legacyFiles.next().getId(), genNewFile: false };
+      }
     }
-  } else {
-    // create root folder, current year folder and copy database file if it doesn't exist
-    // const rootDACFolder = DriveApp.createFolder(rootDir);
-    // const yearFolder = rootDACFolder.createFolder(currentYear.toString());
-    // const fileList = rootDACFolder.getFilesByName(templateDatabaseFile);
-    // result = fileList.next().makeCopy(yearFolder).setName(activeUserData.storeID).getId();
-  }
 
-  return result;
+    if (!createIfMissing) return missingFile;
+
+    const templates = rootFolder.getFilesByName(templateDatabaseFile);
+    if (!templates.hasNext()) {
+      throw new Error(`${missingStoreTemplateError} „${templateDatabaseFile}” w katalogu „${rootDir}”.`);
+    }
+    const template = templates.next();
+    const destination = yearFolder ?? rootFolder.createFolder(yearName);
+    return { id: template.makeCopy(fileName, destination).getId(), genNewFile: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function getUnitDatabase(rootDir: string,

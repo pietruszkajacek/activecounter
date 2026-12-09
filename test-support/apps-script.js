@@ -26,17 +26,24 @@ export function createBackend({
   failLock = false,
   demoMode = false,
   demoGeneratorEnabled = false,
+  demoDataRoot = demoGeneratorEnabled ? "ActiveCounterDemoTest" : null,
   missingDatabase = null,
+  missingTemplate = false,
   rejectTurnstile = false,
   random = Math.random,
 } = {}) {
-  const state = { locked: false, releases: 0, employees: [], events: [], turnstileTokens: [] };
+  const state = { locked: false, releases: 0, employees: [], events: [], turnstileTokens: [], createdFolders: [], templateCopies: [] };
   let pendingEmployee;
+  let yearFolderExists = missingDatabase !== "year";
+  let databaseFileExists = missingDatabase === null;
   const countEvents = address => state.events.filter(row => row[0] === address).length;
 
   const summary = {
     getLastRow: () => 2 + state.employees.length,
-    getRange: () => ({ getValues: () => state.employees.map(address => [address, countEvents(address)]) }),
+    getRange: () => ({
+      getValues: () => state.employees.map(address => [address, countEvents(address)]),
+      setValue: value => { state.storeName = value; },
+    }),
     appendRow(row) {
       assert.equal(state.locked, true);
       pendingEmployee = row[1];
@@ -58,24 +65,51 @@ export function createBackend({
       },
     }),
   };
+  const groupsSummary = { getLastRow: () => 2 };
+  const spreadsheetFile = { getId: () => "test-spreadsheet" };
   const yearFolder = {
     getFilesByName: () => ({
-      hasNext: () => missingDatabase !== "store",
-      next: () => ({ getId: () => "test-spreadsheet" }),
+      hasNext: () => databaseFileExists,
+      next: () => spreadsheetFile,
     }),
   };
   const rootFolder = {
     getFoldersByName() {
       assert.equal(state.locked, true);
       if (failDrive) throw new Error("Drive lookup failed");
-      return { hasNext: () => missingDatabase !== "year", next: () => yearFolder };
+      return { hasNext: () => yearFolderExists, next: () => yearFolder };
+    },
+    getFilesByName(name) {
+      assert.equal(state.locked, true);
+      assert.equal(name, constants.templateDatabaseFile);
+      return {
+        hasNext: () => !missingTemplate,
+        next() {
+          assert.equal(missingTemplate, false, "Cannot read an empty template iterator");
+          return {
+            makeCopy(name, destination) {
+              assert.equal(state.locked, true);
+              assert.equal(destination, yearFolder);
+              state.templateCopies.push(name);
+              databaseFileExists = true;
+              return spreadsheetFile;
+            },
+          };
+        },
+      };
+    },
+    createFolder(name) {
+      assert.equal(state.locked, true);
+      state.createdFolders.push(name);
+      yearFolderExists = true;
+      return yearFolder;
     },
   };
 
   const properties = {
     DEMO_PROFILE_SECRET: "a1".repeat(32),
     DEMO_GENERATOR_ENABLED: String(demoGeneratorEnabled),
-    DEMO_DATA_ROOT: demoGeneratorEnabled ? "ActiveCounterDemoTest" : null,
+    DEMO_DATA_ROOT: demoDataRoot,
     TURNSTILE_SECRET_KEY: "test-secret",
   };
   const propertiesService = {
@@ -147,7 +181,11 @@ export function createBackend({
     },
     SpreadsheetApp: {
       openById: () => ({
-        getSheetByName: name => name === constants.monthlySummarySheetName ? summary : monthly,
+        getSheetByName(name) {
+          if (name === constants.monthlySummarySheetName) return summary;
+          if (name === constants.monthlySummaryGroupsSheetName) return groupsSummary;
+          return monthly;
+        },
       }),
       flush() {
         assert.equal(state.locked, true);

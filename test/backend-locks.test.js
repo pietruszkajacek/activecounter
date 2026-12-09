@@ -34,6 +34,40 @@ test("does not release a lock that could not be acquired", () => {
   assert.equal(state.releases, 0);
 });
 
+test("reports the missing store template without creating a folder or writing events", () => {
+  for (const missingDatabase of ["year", "store"]) {
+    const { api, state } = createBackend({
+      demoMode: true,
+      demoDataRoot: "ActiveCounterDemoTest",
+      missingDatabase,
+      missingTemplate: true,
+    });
+    const guest = api.init();
+
+    assert.throws(
+      () => api.saveLocalAccounts(request, store, null, "turnstile-token", guest.demoProfileToken),
+      /Brak szablonu pliku sklepu „0000 consotemplate” w katalogu „ActiveCounterDemoTest”/,
+    );
+    assert.deepEqual(state.createdFolders, []);
+    assert.deepEqual(state.templateCopies, []);
+    assert.equal(state.events.length, 0);
+    assert.equal(state.locked, false);
+    assert.equal(state.releases, 1);
+  }
+});
+
+test("creates the year folder and copies a present template once on repeated uploads", () => {
+  const { state, upload } = createBackend({ missingDatabase: "year" });
+
+  upload();
+  upload();
+
+  assert.deepEqual(state.createdFolders, ["2026"]);
+  assert.deepEqual(state.templateCopies, ["0001 / 2026"]);
+  assert.equal(state.storeName, store.name.toUpperCase());
+  assert.equal(state.events.length, 1);
+});
+
 test("demo guests recover their own profiles and keep their events separate", () => {
   const { api, state } = createBackend({ demoMode: true });
   const firstGuest = api.init();
@@ -86,6 +120,8 @@ test("verification leaves missing files and folders untouched", () => {
     assert.equal(state.employees.length, 0);
     assert.equal(state.events.length, 0);
     assert.deepEqual(state.turnstileTokens, []);
+    assert.deepEqual(state.createdFolders, []);
+    assert.deepEqual(state.templateCopies, []);
   }
 });
 

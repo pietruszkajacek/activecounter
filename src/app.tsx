@@ -53,11 +53,19 @@ type AlertProperties = {
   textButton: string;
 };
 
+const storeUnavailableAlert: AlertProperties = {
+  title: "Nie udało się przygotować danych sklepu",
+  notification: "Odśwież aplikację, aby spróbować ponownie.",
+  notificationType: "Alert",
+  textButton: "Odśwież",
+};
+
 function App() {
   const [initData, setInitData] = useState<InitData | undefined>(undefined);
   const [textInfo, setTextInfo] = useState<string>("");
   const [isSettingsDialogModalOpen, setIsSettingsDialogModalOpen] =
     useState(false);
+  const [isStoreUnavailable, setIsStoreUnavailable] = useState(false);
 
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [alertProperties, setAlertProperties] = useState<AlertProperties>({
@@ -234,11 +242,6 @@ function App() {
 
   return (
     <>
-      <Alert
-        openModal={isAlertOpen}
-        closeModal={closeAlert}
-        {...alertProperties}
-      />
       {!initData && (
         <SplashScreen version={version} build={build} text={textInfo} />
       )}
@@ -262,15 +265,24 @@ function App() {
                 isSettingsDialogModalOpen={isSettingsDialogModalOpen}
                 setIsSettingsDialogModalOpen={setIsSettingsDialogModalOpen}
               >
-                <MainPage />
-                <SettingsDialogModal
-                  key={isSettingsDialogModalOpen ? "open" : "close"}
+                <MainPage
+                  isStoreUnavailable={isStoreUnavailable}
+                  onStoreUnavailable={() => setIsStoreUnavailable(true)}
                 />
+                {!isStoreUnavailable && (
+                  <SettingsDialogModal key={isSettingsDialogModalOpen ? "open" : "close"} />
+                )}
               </SettingsDialogModalProvider>
             </StatsDataProviders>
           </AccountsProviders>
         </InitDataProvider>
       )}
+      <Alert
+        openModal={isAlertOpen || isStoreUnavailable}
+        dismissible={!isStoreUnavailable}
+        closeModal={isStoreUnavailable ? reLoad : closeAlert}
+        {...(isStoreUnavailable ? storeUnavailableAlert : alertProperties)}
+      />
     </>
   );
 }

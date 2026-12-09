@@ -17,10 +17,11 @@ import { DataKeyIDB } from "@/interfaces/datakey-idb";
 import { AccountCreated } from "@/interfaces/account-created";
 
 type Props = {
+  isStoreUnavailable: boolean;
   handleBtnSendLocalAccounts: () => void;
 };
 
-function CounterTab({ handleBtnSendLocalAccounts }: Props) {
+function CounterTab({ isStoreUnavailable, handleBtnSendLocalAccounts }: Props) {
   const { accounts: localAccounts, setAccounts: setLocalAccounts } =
     useContextAndErrorIfNull(LocalContext);
 
@@ -84,14 +85,16 @@ function CounterTab({ handleBtnSendLocalAccounts }: Props) {
 
   return (
     <>
-      <ModalDialog
-        closeModal={setIsOpenDModal}
-        openModal={isOpenDModal}
-        notificationType="Info"
-        title="Osiągnięto limit kont niewysłanych na serwer."
-        notification="...aby kontynuować wyślij dane na serwer."
-        textButton="Zamknij"
-      />
+      {!isStoreUnavailable && (
+        <ModalDialog
+          closeModal={setIsOpenDModal}
+          openModal={isOpenDModal}
+          notificationType="Info"
+          title="Osiągnięto limit kont niewysłanych na serwer."
+          notification="...aby kontynuować wyślij dane na serwer."
+          textButton="Zamknij"
+        />
+      )}
       <UserStats
         remoteAccounts={remoteAccounts}
         localAccounts={localAccounts}

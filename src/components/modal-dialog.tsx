@@ -12,6 +12,7 @@ type Props = {
   notification?: string;
   notificationType?: NotificationsModalDialogType;
   textButton?: string;
+  dismissible?: boolean;
 };
 
 function ModalDialog({
@@ -21,6 +22,7 @@ function ModalDialog({
   notification = "",
   notificationType = "Alert",
   textButton = "Zamknij...",
+  dismissible = true,
 }: Props) {
   const modalTypeVariants = {
     Alert:
@@ -32,7 +34,7 @@ function ModalDialog({
   };
 
   return (
-    <Dialog open={openModal} as="div" className="fixed inset-0 flex w-screen items-center justify-center bg-black/30 p-4 transition duration-300 ease-out data-[closed]:opacity-0 z-10" onClose={closeModal} transition>
+    <Dialog open={openModal} as="div" className="fixed inset-0 flex w-screen items-center justify-center bg-black/30 p-4 transition duration-300 ease-out data-[closed]:opacity-0 z-10" onClose={dismissible ? closeModal : () => {}} transition>
       <div className="fixed inset-0 overflow-y-auto">
         <div className="flex min-h-full items-center justify-center p-4 text-center">
           <DialogPanel className="w-full max-w-md transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all">

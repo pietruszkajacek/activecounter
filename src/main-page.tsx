@@ -1,6 +1,6 @@
 import ActiveCounterLogo from "./components/active-counter-logo";
 import SynchroDataModal from "./components/synchro-data-modal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TabGroup, TabList, TabPanel, TabPanels } from "@headlessui/react";
 import TabNavMain from "./components/tab-nav-main";
 import CounterTab from "./counter-tab";
@@ -21,7 +21,7 @@ import useDashboardMode from "./hooks/useDashboardMode";
 import useInterval from "./hooks/useInterval";
 import { update } from "idb-keyval";
 import ProfileDropdownMenu from "./components/profile-dropdown-menu";
-import { googleScriptRun } from "./lib/api";
+import { getMissingStoreTemplateMessage, googleScriptRun } from "./lib/api";
 import { useBeforeunload } from 'react-beforeunload';
 import { InitDataContext } from "./components/init-data-provider";
 import { PerPersonStatsDataContext, StoresStatsDataContext, UnitStatsDataContext } from "./components/stats-data-providers ";
@@ -34,7 +34,12 @@ const sortTypes: Array<SortType> = [
 
 const dataRefreshTime = 1000 * 60 * 5; // 5 minutes
 
-export default function MainPage() {
+type Props = {
+  isStoreUnavailable: boolean;
+  onStoreUnavailable: () => void;
+};
+
+export default function MainPage({ isStoreUnavailable, onStoreUnavailable }: Props) {
   const { accounts: localAccounts, setAccounts: setLocalAccounts } =
     useContextAndErrorIfNull(LocalContext);
 
@@ -42,6 +47,8 @@ export default function MainPage() {
     useContextAndErrorIfNull(RemoteContext);
 
   const { initData } = useContextAndErrorIfNull(InitDataContext);
+  const storeSelection = useMemo(() => Symbol(initData.storeID), [initData.storeID]);
+  const currentStoreSelection = useRef(storeSelection);
 
   const { statsData: unitStatsData, setStatsData: setUnitStatsData } =
     useContextAndErrorIfNull(UnitStatsDataContext);
@@ -78,7 +85,7 @@ export default function MainPage() {
   const refreshClicked = useRef(false);
 
   useBeforeunload(
-    sendingData
+    sendingData && !isStoreUnavailable
       ? (event) => {
         event.preventDefault();
         refreshClicked.current = true;
@@ -96,11 +103,35 @@ export default function MainPage() {
 
   const isMounted = useMountedState();
 
+  useLayoutEffect(() => {
+    currentStoreSelection.current = storeSelection;
+  }, [storeSelection]);
+
   useEffect(() => {
     getStatsData();
-  }, [isMounted, selectedIndexTab]);
+  }, [isMounted, selectedIndexTab, initData.storeID, isStoreUnavailable]);
 
-  useInterval(getStatsData, dbMode ? dataRefreshTime : null);
+  useInterval(getStatsData, dbMode && !isStoreUnavailable ? dataRefreshTime : null);
+
+  function isCurrentStoreSelection() {
+    return currentStoreSelection.current === storeSelection;
+  }
+
+  function handleMissingStoreTemplate(error: Error | string) {
+    const message = getMissingStoreTemplateMessage(error);
+    if (!message) return false;
+
+    if (isCurrentStoreSelection()) {
+      console.error(message);
+      onStoreUnavailable();
+    }
+    return true;
+  }
+
+  function handleStoreStatsFailure(error: Error | string) {
+    if (handleMissingStoreTemplate(error)) return;
+    if (isCurrentStoreSelection()) console.log(error);
+  }
 
   function getStatsDataGen<resType>(
     fnName: string,
@@ -135,6 +166,8 @@ export default function MainPage() {
   }
 
   function getStatsData() {
+    if (isStoreUnavailable) return;
+
     switch (selectedIndexTab) {
       case 0:
         getStatsDataGen<RemoteAccountsData>(
@@ -142,13 +175,11 @@ export default function MainPage() {
           waitForUserStatsData,
           setWaitForUserStatsData,
           (response: RemoteAccountsData) => {
+            if (!isCurrentStoreSelection()) return;
+
             setRemoteAccounts({ ...remoteAccounts, ...response });
           },
-          (error: Error) => {
-            // TODO: obsluga 401 - zwraca: NetworkError: Błąd połączenia. Powód: HTTP 401 (string)
-            // alert z informacja i restartem app
-            console.log(error);
-          },
+          handleStoreStatsFailure,
           null,
           [{
             nr: initData.storeID,
@@ -164,6 +195,8 @@ export default function MainPage() {
           waitForStatsData,
           setWaitForStatsData,
           (response) => {
+            if (!isCurrentStoreSelection()) return;
+
             if (Hash32Stamp(JSON.stringify(response)) !== unitStatsData.stamp) {
               setUnitStatsData({
                 ...unitStatsData,
@@ -172,10 +205,7 @@ export default function MainPage() {
               });
             }
           },
-          (error: Error) => {
-            // TODO: obsluga 401 - zwraca undefined
-            console.log(error.message);
-          },
+          handleStoreStatsFailure,
           null,
           [{
             nr: initData.storeID,
@@ -295,61 +325,22 @@ export default function MainPage() {
             }
           })
           .withFailureHandler((error: Error | string) => {
-            if (isMounted()) {
-              switch (typeof error) {
-                case "string":
-                  if (refreshClicked.current) {
-                    // refresh page;
-                  } else {
-                    // offline / 401
-                    update<DataKeyIDB>(initData.userID, (oldKeyVal) => {
-                      if (oldKeyVal) {
-                        return {
-                          ...oldKeyVal,
-                          needToVerifyData: false,
-                        };
-                      } else {
-                        throw new Error();
-                      }
-                    })
-                      .then(() => {
-                        setSendingData(false);
-                        setSendDataOK(false);
-                      })
-                      .catch(() => {
-                        // restart app
-                      });
-                  }
-                  break;
+            if (!isMounted()) return;
+            // Leave the batch marked for verification on startup if the app has to stop.
+            if (handleMissingStoreTemplate(error)) return;
+            if (typeof error === "string" ? refreshClicked.current : error?.name !== "ScriptError") return;
 
-                case "object":
-                  if (error.name === "ScriptError") {
-                    // script error
-                    update<DataKeyIDB>(initData.userID, (oldKeyVal) => {
-                      if (oldKeyVal) {
-                        return {
-                          ...oldKeyVal,
-                          needToVerifyData: false,
-                        };
-                      } else {
-                        throw new Error();
-                      }
-                    })
-                      .then(() => {
-                        setSendingData(false);
-                        setSendDataOK(false);
-                      })
-                      .catch(() => {
-                        // restart app
-                      });
-                  }
-                  break;
-
-                default:
-                  // other error type
-                  break;
-              }
-            }
+            update<DataKeyIDB>(initData.userID, (oldKeyVal) => {
+              if (!oldKeyVal) throw new Error();
+              return { ...oldKeyVal, needToVerifyData: false };
+            })
+              .then(() => {
+                setSendingData(false);
+                setSendDataOK(false);
+              })
+              .catch(() => {
+                // restart app
+              });
           })
           .saveLocalAccounts(JSON.stringify(localAccounts), {
             nr: initData.storeID,
@@ -470,6 +461,7 @@ export default function MainPage() {
             <TabPanels>
               <TabPanel>
                 <CounterTab
+                  isStoreUnavailable={isStoreUnavailable}
                   handleBtnSendLocalAccounts={handleBtnSendLocalAccounts}
                 />
               </TabPanel>
@@ -503,13 +495,15 @@ export default function MainPage() {
           </TabGroup>
         </div>
       </div>
-      <SynchroDataModal
-        openModal={isSynchroDataModalOpen}
-        sendingData={sendingData}
-        sendDataOK={sendDataOK}
-        closeModal={closeSynchroDataModal}
-        handleBtnSend={sendDataToDatabaseSheet}
-      />
+      {!isStoreUnavailable && (
+        <SynchroDataModal
+          openModal={isSynchroDataModalOpen}
+          sendingData={sendingData}
+          sendDataOK={sendDataOK}
+          closeModal={closeSynchroDataModal}
+          handleBtnSend={sendDataToDatabaseSheet}
+        />
+      )}
     </>
   );
 }

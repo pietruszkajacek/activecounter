@@ -15,6 +15,7 @@ import { prepareUnitStatsData } from "../lib/helpers";
 import { useBeforeunload } from "react-beforeunload";
 import { DataKeyIDB } from "@/interfaces/datakey-idb";
 import { Hash32Stamp } from "../lib/Hash32Stamp";
+import { getMissingStoreTemplateMessage } from "../lib/api";
 
 export default function SettingsDialogModal() {
   const { isOpen, setIsOpen } =
@@ -37,6 +38,7 @@ export default function SettingsDialogModal() {
   const [requestDataFailed, setRequestDataFailed] = useState<
     boolean | undefined
   >(undefined);
+  const [requestDataError, setRequestDataError] = useState<string>();
 
   const refreshClicked = useRef(false);
 
@@ -101,31 +103,15 @@ export default function SettingsDialogModal() {
             }
           )
           .withFailureHandler((error: Error | string) => {
-            if (isMounted()) {
-              switch (typeof error) {
-                case "string":
-                  if (refreshClicked.current) {
-                    // refresh page;
-                  } else {
-                    // offline / 401
-                    setFetchingData(false);
-                    setRequestDataFailed(true);
-                  }
-                  break;
+            if (!isMounted() || (typeof error === "string" && refreshClicked.current)) return;
 
-                case "object":
-                  if (error.name === "ScriptError") {
-                    // script error
-                    setFetchingData(false);
-                    setRequestDataFailed(true);
-                  }
-                  break;
+            const message = getMissingStoreTemplateMessage(error);
+            if (typeof error !== "string" && error?.name !== "ScriptError" && !message) return;
 
-                default:
-                  // other error type
-                  break;
-              }
-            }
+            if (message) console.error(message);
+            setRequestDataError(message ? "Nie udało się przygotować danych wybranego sklepu." : undefined);
+            setFetchingData(false);
+            setRequestDataFailed(true);
           })
           .getIndividualUnitStatsData(selectedStore, initData.demoProfileToken);
       } else {
@@ -161,7 +147,7 @@ export default function SettingsDialogModal() {
               stores={initData.stores}
               selectedStore={selectedStore}
               setSelectedStore={setSelectedStore}
-              disabled={fetchingData ? true : false}
+              disabled={fetchingData || requestDataFailed === true}
             />
             <div className="mt-2">
               <p className="text-sm text-gray-500">
@@ -173,7 +159,7 @@ export default function SettingsDialogModal() {
                   "Zostałeś przypisany do wybranej jednostki."}
                 {!fetchingData &&
                   requestDataFailed  &&
-                  "Coś poszło nie tak, spróbuj później..."}
+                  (requestDataError ?? "Coś poszło nie tak, spróbuj później...")}
                 {fetchingData && "Pobieram dane jednostki..."}
               </p>
             </div>

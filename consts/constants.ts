@@ -6,6 +6,7 @@ export const APP_CONFIG = {
 } as const;
 
 export const templateDatabaseFile = '0000 consotemplate';
+export const missingStoreTemplateError = "Brak szablonu pliku sklepu";
 
 export const rootDir = 'ActiveCounter';
 

@@ -59,15 +59,15 @@ export function prepareStoresStatsData(
 function prepareUnitGroupsStatsData(data: GroupsStatsData): GroupsStatsDataReCharts {
   return {
     todayStatData:
-      data.todayStatData[0][1] > 0
+      (data.todayStatData[0]?.[1] ?? 0) > 0
         ? data.todayStatData.map(reducer).map(countNoGroups)
         : [],
     monthStatData:
-      data.monthStatData[0][1] > 0
+      (data.monthStatData[0]?.[1] ?? 0) > 0
         ? data.monthStatData.map(reducer).map(countNoGroups)
         : [],
     yearStatData:
-      data.yearStatData[0][1] > 0
+      (data.yearStatData[0]?.[1] ?? 0) > 0
         ? data.yearStatData.map(reducer).map(countNoGroups)
         : [],
   };
